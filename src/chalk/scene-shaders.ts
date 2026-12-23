@@ -118,8 +118,9 @@ vec3 slateLit = slate * (ck_shade * 0.92 + ck_sunlight * light * (1.0 + 0.06 * b
 float cover = saturate(chalk.a);
 cover = saturate(cover + (fine - 0.5) * 3.2 * cover * (1.0 - cover));
 vec3 powder = chalk.rgb / max(chalk.a, 0.0001) * (0.90 + 0.20 * fine);
+float brightest = max(powder.r, max(powder.g, powder.b)), vivid = 1.0 - min(powder.r, min(powder.g, powder.b)) / max(brightest, 0.001);
 float tilt = behind - ahead;
-vec3 powderLit = powder * (ck_shade * 1.45 + ck_sunlight * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
+vec3 powderLit = powder * (ck_shade * (1.45 + 0.55 * vivid) + ck_sunlight * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
 vec3 lit = mix(slateLit, powderLit, cover);
 float joint = abs(along - 5.0 - ${glsl(layout.section)} * round((along - 5.0) / ${glsl(layout.section)}));
 float fold = smoothstep(0.075 + wide, 0.065, joint), stitch = smoothstep(0.012 + wide, 0.004, abs(joint - 0.062));

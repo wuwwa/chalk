@@ -3,13 +3,14 @@ import { layout, nearestTurn, smooth, type Pair, type Place } from './layout';
 import { sun, place } from './scene-shaders';
 import { around, blend, type Turn } from './vectors';
 
-export const slate = { width: 2.45, height: 1.77, thick: 0.06, border: 0.1, printWidth: 360, printHeight: 260, columns: 4, rows: 4 };
+export const slate = { width: 2.45, height: 1.77, thick: 0.06, border: 0.1, printWidth: 360, printHeight: 252, columns: 4, rows: 4 };
 const across = [2.55, -2.55, 5.2, -5.2, 7.85, -7.85, 10.5, -10.5], above = 7.95, below = -5.15;
 const spots: readonly Pair[] = [...across.map((x): Pair => [x, above]), ...across.filter(x => x < 7).map((x): Pair => [x, below])];
 export const slotCount = spots.length;
 export interface Region { low: Pair; high: Pair }
 export interface SlatePose { slot: number; place: Place; grow: number; turn: Turn; cover: number }
 
+const face: Pair = [slate.width - slate.border * 2, slate.height - slate.border * 2];
 const flightTime = 0.95, meltTime = 0.35;
 const depth = layout.wallDepth + slate.thick;
 
@@ -24,7 +25,7 @@ export function inRoom({ low, high }: Region, roll: number): Region {
 }
 
 export function regionOf([low, high]: [Pair, Pair]): Region {
-  const margin = 0.25, wide = Math.max(2.2, high[0] - low[0] + margin * 2, (high[1] - low[1] + margin * 2) * slate.width / slate.height), tall = wide * slate.height / slate.width;
+  const margin = 0.25, wide = Math.max(2.2, high[0] - low[0] + margin * 2, (high[1] - low[1] + margin * 2) * face[0] / face[1]), tall = wide * face[1] / face[0];
   const x = (low[0] + high[0]) / 2, y = (low[1] + high[1]) / 2;
   return { low: [x - wide / 2, y - tall / 2], high: [x + wide / 2, y + tall / 2] };
 }
@@ -41,7 +42,7 @@ class Flight {
   get isOver() { return this.clock >= flightTime; }
   get pose(): SlatePose {
     const { low, high } = this.region, rest = restOf(this.slot), share = smooth(0, flightTime, this.clock), t = this.isGoingUp ? share : 1 - share;
-    const place = blend([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, slate.thick * 1.5], rest.place, t), grow = (high[0] - low[0]) / slate.width;
+    const place = blend([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, slate.thick * 1.5], rest.place, t), grow = (high[0] - low[0]) / face[0];
     place[2] += 1.6 * 4 * t * (1 - t);
     return { slot: this.slot, place, grow: grow + (1 - grow) * t, turn: blendTurn(rest.turn, t), cover: 1 - smooth(0, meltTime, this.melted ?? 0) };
   }

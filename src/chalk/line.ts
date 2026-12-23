@@ -39,6 +39,13 @@ export class ChalkLine {
     return this.make.radius * (this.make.silk > 0 ? 0.17 + 1.13 * press * press : gritty);
   }
 
+  shift(by: number) {
+    const shifted = ([x, y]: Pair): Pair => [x, y + by];
+    this.tip = shifted(this.tip); this.goal = shifted(this.goal); this.control = shifted(this.control);
+    this.corner = shifted(this.corner); this.farthest = shifted(this.farthest);
+    if (this.lastFar) this.lastFar = shifted(this.lastFar);
+  }
+
   get opening(): Dab {
     const { press, run, tip } = this;
     return { start: tip, end: tip, press: 0.7 + 0.6 * press, run, width: this.width(press, 0.4 + 1.05 * press), crush: this.crush(press) };

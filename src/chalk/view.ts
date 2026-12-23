@@ -1,7 +1,7 @@
 import { clamp, gap, layout, nearestTurn, smooth, toward, type Pair, type Place } from './layout';
 import { add, cross, minus, times, unit } from './vectors';
 
-const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, widest = layout.boardWidth + 2.4, coasting = 2.2, drag = 4.5, fastestRoll = 34;
+const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, tallWallHeight = 22, widest = layout.boardWidth + 2.4, coasting = 2.2, drag = 4.5, fastestRoll = 15, partingTime = 0.12;
 
 export class ChalkView {
   centre: Pair = [0, 0];
@@ -9,9 +9,11 @@ export class ChalkView {
   height = layout.viewHeight;
   aspect = 0.46;
   isCalm = false;
+  isStill = false;
   private speed: Pair = [0, 0];
   private zoomSpeed = 0;
   private rollSpeed = 0;
+  private parting: { speed: Pair; rollSpeed: number; left: number } | null = null;
   private grip: { place: Pair; spread: number; height: number; middle: Pair } | null = null;
   private fingers: Pair[] = [];
   private aim: { across: number; height: number; roll: number } | null = null;
@@ -47,6 +49,12 @@ export class ChalkView {
     this.grip = glasses.length ? { place: this.spot(this.middle), spread: this.spread, height: this.height, middle: this.middle } : null;
     if (this.grip) { this.speed = [0, 0]; this.zoomSpeed = 0; this.rollSpeed = 0; }
   }
+  loosen(glasses: Pair[]) {
+    const { parting, speed, rollSpeed } = this;
+    this.hold(glasses);
+    this.parting = glasses.length ? { speed, rollSpeed, left: partingTime } : null;
+    if (parting && !glasses.length) { this.speed = parting.speed; this.rollSpeed = parting.rollSpeed; }
+  }
   drag(glasses: Pair[]) { this.fingers = glasses; }
   private get middle(): Pair {
     const count = Math.max(1, this.fingers.length), sum = this.fingers.reduce((total, [x, y]) => [total[0] + x, total[1] + y], [0, 0]);
@@ -56,6 +64,7 @@ export class ChalkView {
   stopGlide() { this.aim = null; this.glideTo = null; this.speed = [0, 0]; this.zoomSpeed = 0; this.rollSpeed = 0; }
 
   zoomAt(glass: Pair, by: number) {
+    if (this.isStill) return;
     this.aim = null; this.glideTo = null; this.zoomSpeed = 0;
     const place = this.spot(glass), near = this.nearSpot(glass);
     this.height = clamp(this.height * by, closest, this.tallest);
@@ -67,35 +76,39 @@ export class ChalkView {
     return this.levelAt(height) + y * height / 2;
   }
   slide(x: number, y: number) {
+    if (this.isStill) return;
     this.aim = null; this.glideTo = null;
     const { edge } = this;
     this.centre = [clamp(this.centre[0] + x * this.height / 2, -edge - 0.2, edge + 0.2), this.level];
     this.roll += y * this.height / 2;
   }
 
-  wrote(place: Pair) {
+  private headsOut(from: number, to: number, side: number) { return smooth(0.5, 1.2, (to - from) * side / this.scale); }
+
+  wrote(place: Pair, startedAt: number) {
     this.dwell = 0;
     const along = this.share(place)[0];
     if (this.isCalm || Math.abs(along) <= 0.66 || this.height >= 14) return;
+    if (along < 0 && this.headsOut(startedAt, place[0], -1) < 1) return;
     this.glideTo = place[0] + Math.sign(along) * 0.16 * this.height * this.aspect;
     this.glideWait = 0.42;
   }
 
-  follow(place: Pair, moved: Pair, dt: number) {
+  follow(place: Pair, moved: Pair, startedAt: number, dt: number) {
     if (dt <= 0) return;
     this.glideTo = null;
     const share = this.share(place);
     this.dwell = Math.abs(share[0]) > 0.84 ? this.dwell + dt : 0;
     const [along] = share, side = along < 0 ? -1 : 1, outward = moved[0] / dt * side / this.scale;
     const drive = Math.max(smooth(0.4, 3.5, outward), smooth(0.12, 0.4, this.dwell));
-    this.speed[0] += (side * smooth(0.74, 0.98, Math.abs(along)) * drive * this.height * 0.62 - this.speed[0]) * toward(9, dt);
+    this.speed[0] += (side * smooth(0.74, 0.98, Math.abs(along)) * drive * this.headsOut(startedAt, place[0], side) * this.height * 0.62 - this.speed[0]) * toward(9, dt);
   }
 
   show(low: Pair, high: Pair, most: number) {
     const margin = 1.2, height = clamp((high[0] - low[0] + margin * 2) / this.aspect, layout.viewHeight, Math.min(most, this.tallest));
     this.turn((low[0] + high[0]) / 2, height, this.rollFor(low[1], high[1], height));
   }
-  showWall(reach: number) { this.turn(0, clamp(reach * 2 / this.aspect, wallHeight, this.tallest), this.roll); }
+  showWall(reach: number) { this.turn(0, clamp(reach * 2 / this.aspect, this.aspect < 1 ? tallWallHeight : wallHeight, this.tallest), this.roll); }
   comeTo([x]: Pair) { this.turn(x, layout.viewHeight, this.roll); }
   showBoard() { this.turn(this.centre[0], layout.viewHeight, this.roll); }
 
@@ -108,6 +121,20 @@ export class ChalkView {
     return true;
   }
 
+  sees(low: Pair, high: Pair, isWhole = false) {
+    const [left, right] = [this.share(low)[0], this.share(high)[0]], middle = (low[1] + high[1]) / 2, shift = nearestTurn(middle, this.roll + 1) - middle - this.roll;
+    const bottom = low[1] + shift, top = high[1] + shift, ceiling = Math.min(layout.boardTop - layout.roller, this.spot([0, 1])[1]);
+    if (isWhole) return left > -1 && right < 1 && bottom > layout.ledgeTop - 0.1 && top < ceiling + 0.1;
+    return left < 0.95 && right > -0.95 && bottom < ceiling && top > layout.ledgeTop;
+  }
+
+  framing(low: Pair, high: Pair, look: () => void) {
+    const { centre, height, roll, aim } = this, tall = clamp((high[0] - low[0] + 2.4) / this.aspect, layout.viewHeight, this.tallest), edge = this.edgeAt(tall);
+    this.arrive({ across: clamp((low[0] + high[0]) / 2, -edge, edge), height: tall, roll: this.rollFor(low[1], high[1], tall, 0) });
+    look();
+    Object.assign(this, { centre, height, roll, aim });
+  }
+
   rollFor(low: number, high: number, height = this.height, ease = 0.4) {
     const floor = layout.ledgeTop + 0.3, ceiling = Math.min(layout.boardTop - layout.roller - 0.05, this.levelAt(height) + height / 2 - 0.4);
     const middle = nearestTurn((low + high) / 2, this.roll + (floor + ceiling) / 2), half = (high - low) / 2, slack = ((ceiling - floor) / 2 - half) * ease;
@@ -116,6 +143,7 @@ export class ChalkView {
   }
 
   private turn(x: number, height: number, roll: number) {
+    if (this.isStill) return;
     const edge = this.edgeAt(height);
     this.stopGlide();
     this.aim = { across: clamp(x, -edge, edge), height, roll };
@@ -133,6 +161,7 @@ export class ChalkView {
 
   update(dt: number) {
     if (dt <= 0) return;
+    if (this.parting && (this.parting.left -= dt) <= 0) this.parting = null;
     if (this.grip) this.obey(this.grip, dt); else this.coast(dt);
   }
 

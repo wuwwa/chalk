@@ -4,25 +4,28 @@ import { bindChalkInput } from './chalk/input';
 import { printOf } from './chalk/print';
 import { inRoom } from './chalk/slates';
 import { ChalkStage } from './chalk/stage';
+import type { Pair } from './chalk/layout';
 import type { Stroke } from './chalk/strokes';
 import { ChalkVoice } from './chalk/voice';
 import { browserHaptics } from './haptics';
 import { Keeper, type Kept } from './keeper';
 import { Notes, type Note } from './notes';
-import { boundsOf, opening, Reading, sweepsOver } from './reading';
+import { boundsOf, opening, Reading, sweepsOver, windowsOver } from './reading';
 import { Sharpness } from './sharpness';
 import { holdBoard } from './turn-taking';
 import type { Speaker } from './speaker';
 
 const slowest = 1 / 30, step = 1 / 60, sharpest = 2, plainRatio = 1, settledAfter = 6, reopenGap = 30_000, reopenedKey = 'chalk-reopened';
-const wallTime = 2, layingBudget = 12;
+const wallTime = 2, faintWipe = 0.35, layingBudget = 12;
+
+const freshId = () => `${Date.now()}-${Math.random()}`;
 
 export type KeepResult = 'kept' | 'empty' | 'full' | 'failed' | 'busy';
 export interface Classroom {
   readonly strokes: readonly Stroke[];
   replay(letter: readonly Stroke[]): (() => void) | null;
   wipe(): Promise<boolean>;
-  undo(): void;
+  undo(): Promise<void>;
   keep(): Promise<KeepResult>;
   picture(): Promise<Blob | null>;
 }
@@ -42,7 +45,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   const input = bindChalkInput(canvas, cursor, chalk, isActive => { restingFor = 0; if (isActive) returning = 0; });
   const keeper = isOwn ? new Keeper(board, chalk.log, chalk.view, onUnsaved) : null, notes = new Notes();
   const parallel = gl.getExtension('KHR_parallel_shader_compile'), programs = [...board.programs, ...stage.everyProgram];
-  let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, unwipe: (() => void) | null = null, isUndoable = false, isPictureHeld = false, reading: Reading | null = null;
+  let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, unwipe: (() => void) | null = null, isUndoable = false, isPictureHeld = false, whole: readonly Stroke[] | null = null, endLaying: (() => void) | null = null, letterNote = freshId(), lastSeen = 0, reading: Reading | null = null;
   let isReady = false, isStopped = false, isMoving = false, last = 0, returning = 0, restingFor = 0, isOddFrame = false;
 
   function prepare() {
@@ -66,18 +69,24 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     if (!pixels) { void lay(strokes); return; }
     keeper.putBack(pixels);
     chalk.log.fill(strokes);
+    keeper.markSaved();
   }
+
+  function holdWhole(strokes: readonly Stroke[] | null) { whole = strokes; if (keeper) keeper.beingLaid = strokes; }
 
   function lay(strokes: Stroke[]): Promise<void> {
     if (!strokes.length) return Promise.resolve();
     speaker.isMuffled = true;
-    if (keeper) keeper.beingLaid ??= strokes;
+    const isWhole = !whole || whole === strokes;
+    if (isWhole) holdWhole(strokes);
+    board.forgetSteps();
     return new Promise(done => {
+      endLaying = done;
       reading = new Reading(chalk, strokes, false, () => {
         reading = null; speaker.isMuffled = false;
         chalk.freshTools(); chalk.log.fill(strokes);
-        if (keeper) keeper.beingLaid = null;
-        done();
+        if (isWhole) holdWhole(null);
+        endLaying = null; done();
       });
       reading.isInstant = true;
     });
@@ -90,7 +99,8 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
   function clearBoard() {
     speaker.hush();
-    reading = null;
+    reading = null; speaker.isMuffled = false;
+    endLaying?.(); endLaying = null; holdWhole(null);
     chalk.freshTools(); chalk.log.clear(); board.layOut(); board.openSome(Infinity);
     keeper?.startOver(); board.touched.clear();
   }
@@ -108,13 +118,13 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   }
 
   async function hangBoard(swapped?: Note): Promise<KeepResult> {
-    const strokes = [...chalk.log.strokes];
-    unwipe = null;
-    if (!strokes.length) return 'empty';
-    const kept = notes.get(keeper?.note ?? null)?.slot ?? null, free = kept ?? notes.freeSlot, slot = free ?? swapped?.slot ?? null;
+    const strokes = [...chalk.log.strokes], id = (keeper ? keeper.note : letterNote) ?? freshId(), known = notes.get(id);
+    if (!strokes.length) { if (known) hang(known); if (keeper) keeper.note = null; return 'empty'; }
+    const kept = known?.slot ?? null, free = kept ?? notes.freeSlot, slot = free ?? swapped?.slot ?? null;
     if (slot === null) return 'full';
-    const { print, region } = printOf(strokes), note: Note = { id: keeper?.note ?? `${Date.now()}-${Math.random()}`, slot, strokes };
+    const { print, region } = printOf(strokes), note: Note = { id, slot, strokes };
     try { await notes.put(note, free === null ? swapped : undefined); } catch (error) { console.error(error); return 'failed'; }
+    unwipe = null;
     if (keeper) { keeper.note = null; clearBoard(); }
     if (free === null) return 'kept';
     stage.showPrint(slot, print);
@@ -129,15 +139,16 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     isMoving = true;
     try {
       chalk.settle();
+      input.setEnabled(false);
       const result = await hangBoard(note);
       if (result === 'full') return onFull();
       if (result === 'failed') return;
-      stopReturning();
-      input.setEnabled(false);
+      stopReturning(); onDraw();
+      unwipe = null;
+      keeper.note = note.id; holdWhole(note.strokes); void keeper.saveWriting();
       chalk.view.show(...boundsOf(opening(note.strokes)), 12);
       stage.slates.fall(slot, inRoom(printOf(note.strokes).region, chalk.view.goalRoll));
       while ((stage.slates.isFlying(slot) || chalk.view.isTurning) && !isStopped) await new Promise(requestAnimationFrame);
-      keeper.note = note.id;
       await lay(note.strokes);
       stage.slates.melt(slot);
       if (note.slot !== null) return;
@@ -162,6 +173,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
   function leave() {
     if (!isReady || isStopped || !keeper) return;
+    if (!reading && !isMoving) chalk.settle();
     void keeper.saveWriting();
     if (!reading && !isMoving) void keeper.save();
   }
@@ -200,6 +212,9 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
   function isActive() { return !!reading || isMoving || returning > 0 || chalk.isBusy || chalk.view.isTurning; }
   function skipsFrame(elapsed: number) {
+    const { view } = chalk, seen = view.roll + view.centre[0] * 7 + view.height * 13;
+    if (seen !== lastSeen) restingFor = 0;
+    lastSeen = seen;
     restingFor = isActive() ? 0 : restingFor + elapsed;
     isOddFrame = !isOddFrame;
     return restingFor > settledAfter && isOddFrame;
@@ -219,10 +234,29 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     if (isNow !== isUndoable) onUndoable(isUndoable = isNow);
   }
 
+  function pictureOf(windows?: [Pair, Pair][]): Promise<Blob | null> {
+    const sheet = document.createElement('canvas'), ink = sheet.getContext('2d')!;
+    sheet.width = canvas.width; sheet.height = canvas.height * (windows?.length ?? 1);
+    const expose = (index: number) => { chalk.showTidy(); ink.drawImage(canvas, 0, index * canvas.height); };
+    if (windows) windows.forEach((spot, index) => chalk.view.framing(...spot, () => expose(index))); else expose(0);
+    chalk.show(0);
+    return new Promise(resolve => sheet.toBlob(resolve, 'image/png'));
+  }
+
+  async function seeAgain(spot: [Pair, Pair]) {
+    isMoving = true;
+    chalk.view.reveal(...spot);
+    while (chalk.view.isTurning && !chalk.view.sees(...spot) && !isStopped) await new Promise(requestAnimationFrame);
+    isMoving = false;
+  }
+
   async function rebuild(strokes: Stroke[]) {
+    const held = chalk.chosen, note = keeper?.note ?? null;
     isPictureHeld = true;
     clearBoard();
+    if (keeper) keeper.note = note;
     await lay(strokes);
+    chalk.choose(held);
     isPictureHeld = false;
   }
 
@@ -253,12 +287,13 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
   const isFree = () => isReady && !isStopped && !reading && !isMoving;
   return {
-    get strokes() { return reading?.movesView ? reading.strokes : chalk.log.strokes; },
+    get strokes() { return reading?.movesView ? reading.strokes : whole ?? chalk.log.strokes; },
 
     replay(letter) {
       if (!isReady || isStopped || !letter.length) return null;
       input.clear(); chalk.settle();
-      const written = hasOwnWriting ? [...chalk.log.strokes] : null;
+      const written = hasOwnWriting ? [...whole ?? chalk.log.strokes] : null;
+      if (written) letterNote = freshId();
       hasOwnWriting = false;
       if (chalk.log.strokes.length || reading) clearBoard();
       reading = new Reading(chalk, letter, true, () => { reading = null; });
@@ -269,15 +304,20 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       if (!isFree()) return false;
       input.clear(); chalk.settle(); stopReturning();
       const strokes = [...chalk.log.strokes], note = notes.get(keeper?.note ?? null), held = chalk.chosen === eraserTool ? 0 : chalk.chosen;
-      if (keeper) keeper.beingLaid = strokes;
-      chalk.firmness = 2.6;
-      const { seen, hidden } = sweepsOver(chalk.view, strokes);
+      holdWhole(strokes);
+      chalk.view.stopGlide(); chalk.view.isStill = true;
+      chalk.firmness = 2.6; chalk.isWaitingToWrite = true;
+      const { seen, hidden, fringe } = sweepsOver(chalk.view, strokes);
       await new Promise<void>(done => { reading = new Reading(chalk, [seen], false, () => { reading = null; done(); }); });
       await lay(hidden);
+      chalk.firmness = faintWipe;
+      await lay(fringe);
       chalk.firmness = 1;
       chalk.choose(held);
-      chalk.log.clear();
-      if (keeper) { keeper.note = null; keeper.beingLaid = null; void keeper.saveWriting(); }
+      chalk.log.clear(); board.forgetSteps(); holdWhole(null);
+      chalk.view.isStill = false;
+      if (keeper) { keeper.note = null; void keeper.saveWriting(); }
+      chalk.isWaitingToWrite = false;
       if (note) await notes.remove(note).catch(() => {});
       if (!strokes.length) return false;
       unwipe = () => {
@@ -288,11 +328,16 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       return true;
     },
 
-    undo() {
+    async undo() {
       if (!isFree()) return;
       input.clear(); chalk.settle();
       const { strokes } = chalk.log;
-      if (strokes.length) { if (!chalk.undo()) void rebuild(strokes.slice(0, -1)); return; }
+      if (strokes.length) {
+        const spot = boundsOf(strokes.slice(-1));
+        if (!chalk.view.sees(...spot)) await seeAgain(spot);
+        if (!chalk.undo()) void rebuild(strokes.slice(0, -1));
+        return;
+      }
       const restore = unwipe;
       unwipe = null;
       restore?.();
@@ -300,19 +345,19 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
     async keep() {
       if (!isFree()) return 'busy';
-      input.clear(); chalk.settle(); isMoving = true;
+      input.clear(); chalk.settle(); isMoving = true; input.setEnabled(false);
       try {
         const result = await hangBoard();
         if (result === 'kept') visitWall();
         if (result === 'empty') { if (chalk.view.isWide) chalk.view.showBoard(); else chalk.view.showWall(stage.slates.reach); }
         return result;
-      } finally { isMoving = false; }
+      } finally { isMoving = false; input.setEnabled(true); }
     },
 
     picture() {
       if (!isReady || isStopped) return Promise.resolve(null);
-      chalk.show(0);
-      return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const { strokes } = chalk.log, isAllSeen = !strokes.length || chalk.view.sees(...boundsOf(strokes), true);
+      return pictureOf(isAllSeen ? undefined : windowsOver(strokes));
     },
   };
 }

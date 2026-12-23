@@ -105,7 +105,14 @@ export function boundsOf(strokes: readonly Stroke[]): [low: Pair, high: Pair] {
   return [low, high];
 }
 
-const windowful = 6.4;
+const windowful = 6.4, pictureful = 7;
+export function windowsOver(strokes: readonly Stroke[]): [low: Pair, high: Pair][] {
+  const [[left, bottom], [right, top]] = boundsOf(strokes), count = Math.max(1, Math.ceil((top - bottom) / pictureful));
+  return Array.from({ length: count }, (_, index) => {
+    const low = Math.max(bottom, top - (index + 1) * pictureful);
+    return [[left, low], [right, Math.min(top, low + pictureful)]];
+  });
+}
 export function opening(strokes: readonly Stroke[]): readonly Stroke[] {
   let low = Infinity, high = -Infinity;
   const over = strokes.findIndex(stroke => {
@@ -140,7 +147,7 @@ function sweepOf([left, bottom]: Pair, [right, top]: Pair): Stroke {
   return { tool: eraserTool, pause: 0, touches: [{ place: [left, top], press: 0.5, after: 0 }, ...touches.map(touch => ({ ...touch, place: within(touch.place) }))] };
 }
 
-export function sweepsOver(view: ChalkView, strokes: readonly Stroke[]): { seen: Stroke; hidden: Stroke[] } {
+export function sweepsOver(view: ChalkView, strokes: readonly Stroke[]): { seen: Stroke; hidden: Stroke[]; fringe: Stroke[] } {
   const floor = view.roll + layout.ledgeTop + rowReach, ceiling = view.roll + Math.min(layout.boardTop - layout.roller, view.spot([0, 1])[1]) - 0.2, edge = layout.boardWidth / 2 - rowReach;
   const [low, high] = strokes.length ? boundsOf(strokes) : [[0, floor], [0, ceiling]] as [Pair, Pair], shift = nearestTurn(low[1], floor) - low[1];
   const left = clamp(Math.min(view.spot([-view.aspect, 0])[0], low[0] - rowReach), -edge, edge), right = clamp(Math.max(view.spot([view.aspect, 0])[0], high[0] + rowReach), -edge, edge);
@@ -149,5 +156,6 @@ export function sweepsOver(view: ChalkView, strokes: readonly Stroke[]): { seen:
     return sweepOf([clamp(low[0] - rowReach, -edge, edge), base - 0.2], [clamp(high[0] + rowReach, -edge, edge), Math.min(to, base + hiddenBand) + 0.2]);
   });
   const lowest = low[1] + shift - rowReach, highest = Math.min(high[1] + shift + rowReach, lowest + layout.loop);
-  return { seen: sweepOf([left, floor], [right, ceiling]), hidden: [...bands(lowest, Math.min(floor, highest)), ...bands(Math.max(ceiling, lowest), highest)] };
+  const fringe = [sweepOf([left, ceiling + 0.15], [right, ceiling + 0.75]), sweepOf([left, floor - 0.75], [right, floor - 0.15])];
+  return { seen: sweepOf([left, floor], [right, ceiling]), fringe, hidden: [...bands(lowest, Math.min(floor, highest)), ...bands(Math.max(ceiling, lowest), highest)] };
 }

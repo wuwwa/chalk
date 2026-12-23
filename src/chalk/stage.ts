@@ -331,9 +331,10 @@ export class ChalkStage {
     const shadows = this.light(this.hanging.shadow, scene);
     for (const { place: [x, y, z], grow, cover } of poses) if (z < 0.05) this.draw(shadows, this.slateMeshes.shadow, { origin: [x + 0.10, y - 0.10, layout.wallDepth + 0.01], grow: [grow, grow, 1] }, [0, 0, 0, cover]);
     gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
     const slates = this.light(this.hanging.slate, scene).sheet('prints', 0, this.prints);
     for (const { slot, place, grow, turn, cover } of poses) this.draw(slates, this.slateMeshes.slate, { origin: place, turn, grow: [grow, grow, 1] }, [slot, 0, 0, cover]);
-    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
   }
 
   private drawAir(scene: Scene) {

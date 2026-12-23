@@ -78,6 +78,7 @@ export class ChalkBoard {
     this.trace.lifted();
     this.history.begin(this.trace.copy());
   }
+  forgetSteps() { this.history.clear(); }
   endStep(strokes: number) { this.history.end(strokes); }
   takeBack() { return this.goBack(this.history.revertOpen()); }
   stepBack(strokes: number) { return this.goBack(this.history.revertTo(strokes)); }
@@ -134,9 +135,9 @@ export class ChalkBoard {
     });
   }
 
-  printFelt(place: Pair, facing: number, amount: number) {
+  printFelt(place: Pair, facing: number, halves: Pair, amount: number) {
     const [x, y] = this.onLoop(place);
-    this.paint('printFelt', [x - 0.75, y - 0.75], [x + 0.75, y + 0.75], { corner: amount, colour: [...chalks[0].colour, 1], tool: [x, y, Math.cos(facing), Math.sin(facing)], motion: [0, 0, ...layout.eraserHalf] });
+    this.paint('printFelt', [x - 0.75, y - 0.75], [x + 0.75, y + 0.75], { corner: amount, colour: [...chalks[0].colour, 1], tool: [x, y, Math.cos(facing), Math.sin(facing)], motion: [0, 0, ...halves] });
   }
 
   async readTile(tile: number): Promise<Uint8Array<ArrayBuffer>> {

@@ -27,6 +27,10 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - A pen in use makes the page ignore a resting palm for 8 seconds.
 - The chosen tool stays in the hand until another is picked.
 - The grain belongs to the board, so going over a line fills it in.
+- Rubbing a small spot uses the eraser's corner, so one letter can go; a wider rub lays the whole felt down.
+- Writing always wins: near the ledge only a press on a tool takes it, and the joint never grabs.
+- The camera moves sideways only when a stroke heads that way, never because a line begins at the margin.
+- The page claims touches (`touchstart`), or phones hold back the first 15 pixels and small loops vanish.
 - The eraser smears and leaves ghosts. A clean wipe loses the look.
 - One sun lights everything. The window shape is worked out per point, so dust lights up as it crosses the beam.
 - Pressure is one value from 0 to 1, taken from speed, stillness, pounding, contact size and pen force. It drives width,
@@ -77,5 +81,7 @@ Touch devices use smaller textures. After 6 idle seconds the room is drawn at 30
 - A note is its strokes. The drawing on its slate is made from them, without dust or ghosts, so it reads from across the
   room. Taking it down replays the strokes unseen and silent.
 - Taking a slate down keeps whatever was on the board first. Wiping a taken-down note removes it, with the same Undo.
+- A stroke begun during a wipe is held and drawn when the wipe ends. The board cannot be pulled while it is being wiped.
+- Save makes a picture of all the writing, one view above another when it is taller than the window.
 - The wall holds `slotCount` slates. With a full wall, taking one down swaps it with the board.
 - When the opening board changes, raise `look` in `board.ts`: saved boards are then rebuilt from their strokes.

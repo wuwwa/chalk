@@ -39,6 +39,13 @@ export class ChalkStick {
   get isFree() { return this.course === 'resting' || this.course === 'waiting' || this.course === 'homing'; }
   get isStub() { return this.length < 0.27; }
 
+  laidAt(home: number, look: () => void) {
+    const { pose, home: before } = this;
+    this.home = home; this.pose = this.rest;
+    look();
+    this.home = before; this.pose = pose;
+  }
+
   private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }
   strike() { this.set('striking'); }
   carry() { this.set('carried'); }

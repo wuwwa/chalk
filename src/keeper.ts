@@ -17,6 +17,7 @@ export class Keeper {
   private startsOver = false;
   private isOn = false;
   private savedRevision = 0;
+  private finishedRevision = -1;
   private sinceWriting = 0;
   private writingPause = 1;
   private isFailing = false;
@@ -58,8 +59,12 @@ export class Keeper {
   saveWriting(): Promise<void> {
     if (!this.isOn) return Promise.resolve();
     this.sinceWriting = 0; this.savedRevision = this.log.revision;
-    return change('board', store => this.putWriting(store, unfinished)).then(() => { this.isFailing = false; }, () => this.failed());
+    const shape = this.isFinished ? this.board.shape : unfinished;
+    return change('board', store => this.putWriting(store, shape)).then(() => { this.isFailing = false; }, () => this.failed());
   }
+
+  markSaved() { this.savedRevision = this.finishedRevision = this.log.revision; }
+  private get isFinished() { return !this.beingLaid && !this.isSaving && !this.startsOver && !this.board.touched.size && this.finishedRevision === this.log.revision; }
 
   stop() { this.isOn = false; }
 
@@ -98,11 +103,13 @@ export class Keeper {
         if (startsOver) store.clear();
         for (const [tile, bytes] of tiles) store.put(bytes, tile);
         store.put(board.trace.pack(), 'trace');
-        this.putWriting(store, board.touched.size || this.startsOver || this.beingLaid ? unfinished : board.shape);
+        const isFinished = !board.touched.size && !this.startsOver && !this.beingLaid;
+        this.putWriting(store, isFinished ? board.shape : unfinished);
+        if (isFinished) this.finishedRevision = this.log.revision;
       });
     } catch (error) {
       touched.forEach(tile => board.touched.add(tile));
-      this.startsOver ||= startsOver; this.sinceTouched = -10;
+      this.finishedRevision = -1; this.startsOver ||= startsOver; this.sinceTouched = -10;
       throw error;
     } finally { this.isSaving = false; }
   }

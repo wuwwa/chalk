@@ -1,15 +1,15 @@
-import { layout, smooth, toward, type Four, type Pair, type Place } from './layout';
+import { gap, layout, smooth, toward, type Four, type Pair, type Place } from './layout';
 import { add, after, around, blend } from './vectors';
 
 type Course = 'resting' | 'landing' | 'wiping' | 'carried' | 'waiting' | 'homing';
-interface Pose { centre: Place; turn: number; stand: number }
+interface Pose { centre: Place; turn: number; stand: number; lean: number }
 
-const landTime = 0.05, homeTime = 0.46, usualTurn = 1.32, fullAfter = 15;
+const landTime = 0.05, homeTime = 0.46, usualTurn = 1.32, fullAfter = 15, tilt = 0.32, corner: Pair = [0.44, 0.85], cornerWithin = 0.5, wholeBeyond = 1.1;
 
 function moved(a: Pose, b: Pose, t: number, lift = 0): Pose {
   const centre = blend(a.centre, b.centre, t);
   centre[2] += lift * 4 * t * (1 - t);
-  return { centre, turn: a.turn + (b.turn - a.turn) * t, stand: a.stand + (b.stand - a.stand) * t };
+  return { centre, turn: a.turn + (b.turn - a.turn) * t, stand: a.stand + (b.stand - a.stand) * t, lean: a.lean + (b.lean - a.lean) * t };
 }
 
 export class ChalkEraser {
@@ -21,35 +21,57 @@ export class ChalkEraser {
   private from = this.pose;
   private clock = 0;
   private heldTurn = usualTurn;
+  private landed: Pair | null = null;
+  private reach = 0;
+  private side = 1;
+  contact: Pair = [0, 0];
 
-  private get rest(): Pose { return { centre: add(layout.eraserRest, [this.home, 0, 0]), turn: 0, stand: 0 }; }
+  private get rest(): Pose { return { centre: add(layout.eraserRest, [this.home, 0, 0]), turn: 0, stand: 0, lean: 0 }; }
+  private get onCorner() { return 1 - smooth(cornerWithin, wholeBeyond, this.reach); }
+  get halves(): Pair { const [wide, tall] = layout.eraserHalf, { onCorner } = this; return [wide * (1 - (1 - corner[0]) * onCorner), tall * (1 - (1 - corner[1]) * onCorner)]; }
   get centre() { return this.pose.centre; }
   get turn() { return this.pose.turn; }
   get isFree() { return this.course === 'resting' || this.course === 'waiting' || this.course === 'homing'; }
-  get orientation() { return after(around([0, 0, 1], this.pose.turn), around([1, 0, 0], -Math.PI / 2 * (1 - this.pose.stand))); }
+  get orientation() { return after(around([0, 0, 1], this.pose.turn), after(around([0, 1, 0], -tilt * this.pose.lean), around([1, 0, 0], -Math.PI / 2 * (1 - this.pose.stand)))); }
   get shadow(): { place: Four; halves: Four } {
     const { stand: s, centre: [x, y, z], turn } = this.pose, [wide, tall] = layout.eraserHalf, thick = layout.eraserThickness;
     const low = z - tall * (1 - s), deep = tall * (1 - s) + thick * s;
     return { place: [x, y + thick / 2 * (1 - s), 0, turn], halves: [wide, thick / 2 * (1 - s) + tall * s, low, low + deep + tall * (1 - s)] };
   }
 
+  laidAt(home: number, look: () => void) {
+    const { pose, home: before } = this;
+    this.home = home; this.pose = this.rest;
+    look();
+    this.home = before; this.pose = pose;
+  }
+
   private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }
   fill(distance: number) { this.load += (1 - this.load) * (1 - Math.exp(-distance / fullAfter)); }
   beat() { const shed = this.load * 0.42; this.load -= shed; return shed / 0.42; }
-  land() { this.set('landing'); }
+  land(isWhole = false) {
+    this.set('landing');
+    this.landed = null; this.reach = isWhole ? wholeBeyond : 0; this.side = Math.sin(this.heldTurn) < 0 ? -1 : 1;
+  }
   carry() { this.set('carried'); }
   release() { this.set('waiting'); }
   putAway() { if (this.course === 'waiting') this.set('homing'); }
 
   update(dt: number, target: Pair = [0, 0], shift: Pair = [0, 0]): boolean {
     this.clock += dt;
-    const { turn } = this.pose, [wide, tall] = layout.eraserHalf, travel = Math.hypot(...shift);
+    const { turn } = this.pose, [wide, tall] = this.halves, travel = Math.hypot(...shift);
     const y = Math.max(target[1], layout.ledgeTop + Math.abs(Math.sin(turn)) * wide + Math.abs(Math.cos(turn)) * tall);
+    if (this.course === 'wiping') { this.landed ??= target; this.reach = Math.max(this.reach, gap(target, this.landed)); }
     if (this.course === 'wiping' && travel > 0) {
       const astray = Math.atan2(shift[1], shift[0]) + Math.PI / 2 - this.heldTurn;
       this.heldTurn += (astray - Math.round(astray / Math.PI) * Math.PI) * (1 - Math.exp(-travel * 1.1));
     }
-    const held: Pose = { centre: [target[0], y, 0], turn: this.heldTurn, stand: 1 };
+    const { onCorner } = this, away = (layout.eraserHalf[0] - wide) * this.side;
+    this.contact = [target[0], y];
+    const held: Pose = {
+      centre: [target[0] + Math.cos(this.heldTurn) * away, y + Math.sin(this.heldTurn) * away, Math.sin(tilt * onCorner) * layout.eraserHalf[0]],
+      turn: this.heldTurn, stand: 1, lean: onCorner * this.side,
+    };
     switch (this.course) {
       case 'resting': this.pose = this.rest; return false;
       case 'landing': {
@@ -62,8 +84,8 @@ export class ChalkEraser {
       case 'wiping': this.pose = held; return false;
       case 'carried': this.pose = moved(this.pose, { ...held, centre: [target[0], y, 0.4] }, toward(24, dt)); return false;
       case 'waiting':
-        this.pose = this.clock < 0.4 ? moved(this.from, { centre: add(this.from.centre, [0.04, 0, 0.42]), turn: this.from.turn, stand: 0.92 }, smooth(0, 0.22, this.clock))
-          : moved(this.pose, { centre: this.ready, turn: this.heldTurn, stand: 0.92 }, toward(4.5 * smooth(0.4, 0.9, this.clock), dt));
+        this.pose = this.clock < 0.4 ? moved(this.from, { centre: add(this.from.centre, [0.04, 0, 0.42]), turn: this.from.turn, stand: 0.92, lean: 0 }, smooth(0, 0.22, this.clock))
+          : moved(this.pose, { centre: this.ready, turn: this.heldTurn, stand: 0.92, lean: 0 }, toward(4.5 * smooth(0.4, 0.9, this.clock), dt));
         return false;
       case 'homing': {
         const t = Math.min(1, this.clock / homeTime), whole = 2 * Math.PI;

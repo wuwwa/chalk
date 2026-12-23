@@ -81,6 +81,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   }, { signal });
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(name, release, { signal });
   canvas.addEventListener('contextmenu', event => event.preventDefault(), { signal });
+  canvas.addEventListener('touchstart', event => event.preventDefault(), { signal, passive: false });
 
   canvas.addEventListener('wheel', event => {
     event.preventDefault();

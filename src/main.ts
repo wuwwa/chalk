@@ -104,7 +104,7 @@ async function wipe(classroom: Classroom) {
 
 function undo(classroom: Classroom) {
   if (notice.isOffering) notice.close();
-  classroom.undo();
+  void classroom.undo();
 }
 
 let hasAskedToPersist = false;
