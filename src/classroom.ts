@@ -28,24 +28,26 @@ export interface Classroom {
   undo(): Promise<void>;
   keep(): Promise<KeepResult>;
   picture(): Promise<Blob | null>;
+  lookAtWall(): void;
+  open(slot: number): void;
 }
 interface Room {
   canvas: HTMLCanvasElement; cursor: HTMLElement; speaker: Speaker; isOwn: boolean;
-  onOpen(): void; onDraw(): void; onFull(): void; onUnsaved(): void; onUndoable(isUndoable: boolean): void; onTrouble(message: string): void;
+  onOpen(): void; onDraw(): void; onFull(): void; onUnsaved(): void; onUndoable(isUndoable: boolean): void; onChoose(tool: number): void; onNotes(slots: readonly number[]): void; onTrouble(message: string): void;
 }
 
-export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, onFull, onUnsaved, onUndoable, onTrouble }: Room): Classroom {
+export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, onFull, onUnsaved, onUndoable, onChoose, onNotes, onTrouble }: Room): Classroom {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('Chalk needs WebGL 2.');
 
   const isRoomy = !matchMedia('(pointer: coarse)').matches, calmer = matchMedia('(prefers-reduced-motion: reduce)');
   const sharpness = new Sharpness(sharpest, plainRatio), pixelBudget = isRoomy ? 3_200_000 : 2_200_000;
   const board = new ChalkBoard(gl, isRoomy), stage = new ChalkStage(gl, board, isRoomy), haptic = browserHaptics();
-  const chalk = new Chalk(board, stage, new ChalkVoice(speaker, (event, strength) => { if (!speaker.isMuffled) haptic?.(event, strength); }));
+  const chalk = new Chalk(board, stage, new ChalkVoice(speaker, (event, strength) => { if (!speaker.isMuffled) haptic?.(event, strength); }), tool => { if (isReady && !reading && !isMoving && !chalk.isWaitingToWrite) onChoose(tool); });
   const input = bindChalkInput(canvas, cursor, chalk, isActive => { restingFor = 0; if (isActive) returning = 0; });
   const keeper = isOwn ? new Keeper(board, chalk.log, chalk.view, onUnsaved) : null, notes = new Notes();
   const parallel = gl.getExtension('KHR_parallel_shader_compile'), programs = [...board.programs, ...stage.everyProgram];
-  let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, unwipe: (() => void) | null = null, isUndoable = false, isPictureHeld = false, whole: readonly Stroke[] | null = null, endLaying: (() => void) | null = null, letterNote = freshId(), lastSeen = 0, reading: Reading | null = null;
+  let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, unwipe: (() => void) | null = null, isUndoable = false, isPictureHeld = false, whole: readonly Stroke[] | null = null, endLaying: (() => void) | null = null, letterNote = freshId(), lastSeen = 0, lastNotes = '', reading: Reading | null = null;
   let isReady = false, isStopped = false, isMoving = false, last = 0, returning = 0, wroteAt = 0, restingFor = 0, isOddFrame = false;
 
   function prepare() {
@@ -200,11 +202,17 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   function close() { isStopped = true; stopReturning(); input.dispose(); speaker.hush(); }
   function stop(message: string) { close(); void keeper?.saveWriting(); onTrouble(message); }
 
+  function mayReopen() {
+    try {
+      const now = Date.now(), wasReopened = now - Number(sessionStorage.getItem(reopenedKey)) < reopenGap;
+      sessionStorage.setItem(reopenedKey, String(now));
+      return !wasReopened;
+    } catch { return false; }
+  }
   function reopen() {
-    const now = Date.now(), wasReopened = now - Number(sessionStorage.getItem(reopenedKey)) < reopenGap;
-    if (wasReopened) return stop('The graphics were interrupted.');
+    if (isReady && !reading && !isMoving) chalk.settle();
+    if (!mayReopen()) return stop('The graphics were interrupted.');
     close();
-    sessionStorage.setItem(reopenedKey, String(now));
     void Promise.resolve(isReady ? keeper?.saveWriting() : null).then(() => {
       if (!document.hidden) return location.reload();
       document.addEventListener('visibilitychange', () => location.reload(), { once: true });
@@ -218,7 +226,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     lastSeen = seen;
     restingFor = isActive() ? 0 : restingFor + elapsed;
     isOddFrame = !isOddFrame;
-    return restingFor > settledAfter && isOddFrame;
+    return restingFor > settledAfter && (isOddFrame || calmer.matches);
   }
 
   function play(dt: number, elapsed: number) {
@@ -226,13 +234,18 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     else { input.advance(dt); for (let left = reading?.steps ?? 1; left > 0; left--) { reading?.update(dt); chalk.update(dt); } if (restingFor < settledAfter) easeWhenSlow(elapsed); else sharpness.pause(); }
     returnWhenSeen(dt);
     if (!isPictureHeld) chalk.show(dt);
-    tellUndoable();
+    tellUndoable(); tellNotes();
     keeper?.update(dt, chalk.isBusy || !!reading);
   }
 
   function tellUndoable() {
     const isNow = !reading && !isMoving && (chalk.log.strokes.length > 0 || !!unwipe);
     if (isNow !== isUndoable) onUndoable(isUndoable = isNow);
+  }
+
+  function tellNotes() {
+    const slots = notes.hung.flatMap(({ slot }) => slot !== null && stage.slates.isUp(slot) ? [slot] : []).sort((a, b) => a - b);
+    if (lastNotes !== String(slots)) { lastNotes = String(slots); onNotes(slots); }
   }
 
   function repeatedAbove(spot: [Pair, Pair]) {
@@ -291,6 +304,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
   window.addEventListener('pagehide', leave);
   window.addEventListener('blur', () => { if (isReady && !isStopped) void keeper?.saveWriting(); });
+  for (const waking of ['pointerdown', 'keydown', 'click']) document.addEventListener(waking, () => { restingFor = 0; }, { capture: true });
   watchDensity();
   document.addEventListener('visibilitychange', takeTurn);
   window.addEventListener('focus', takeTurn);
@@ -320,7 +334,8 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       chalk.view.stopGlide(); chalk.view.isStill = true;
       chalk.firmness = 2.6; chalk.isWaitingToWrite = true;
       const { seen, hidden, fringe } = sweepsOver(chalk.view, strokes);
-      await new Promise<void>(done => { reading = new Reading(chalk, [seen], false, () => { reading = null; done(); }); });
+      if (calmer.matches) await lay([seen]);
+      else await new Promise<void>(done => { reading = new Reading(chalk, [seen], false, () => { reading = null; done(); }); });
       await lay(hidden);
       chalk.firmness = faintWipe;
       await lay(fringe);
@@ -367,6 +382,9 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
         return result;
       } finally { isMoving = false; input.setEnabled(true); }
     },
+
+    lookAtWall() { if (isFree()) { stopReturning(); chalk.view.showWall(stage.slates.reach, canvas.clientHeight < shortScreen); } },
+    open(slot) { void takeDown(slot); },
 
     picture() {
       if (!isReady || isStopped) return Promise.resolve(null);

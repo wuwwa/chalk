@@ -33,9 +33,8 @@ export function regionOf([low, high]: [Pair, Pair]): Region {
 const blendTurn = ([, , z, w]: Turn, share: number): Turn => around([0, 0, 1], 2 * Math.atan2(z, w) * share);
 
 class Flight {
-  private clock = 0;
   private melted: number | null = null;
-  constructor(private readonly slot: number, private readonly region: Region, readonly isGoingUp: boolean) {}
+  constructor(private readonly slot: number, private readonly region: Region, readonly isGoingUp: boolean, private clock: number) {}
   update(dt: number) { this.clock += dt; if (this.melted !== null) this.melted += dt; }
   melt() { this.melted ??= 0; }
   get isGone() { return this.melted !== null && this.melted >= meltTime; }
@@ -49,13 +48,14 @@ class Flight {
 }
 
 export class SlateWall {
+  isCalm = false;
   private readonly hung = new Set<number>();
   private readonly flights = new Map<number, Flight>();
 
   hang(slot: number) { this.hung.add(slot); }
   takeAway(slot: number) { this.hung.delete(slot); this.flights.delete(slot); }
-  rise(slot: number, region: Region) { this.hung.add(slot); this.flights.set(slot, new Flight(slot, region, true)); }
-  fall(slot: number, region: Region) { this.flights.set(slot, new Flight(slot, region, false)); }
+  rise(slot: number, region: Region) { this.hung.add(slot); this.flights.set(slot, new Flight(slot, region, true, this.isCalm ? flightTime : 0)); }
+  fall(slot: number, region: Region) { this.flights.set(slot, new Flight(slot, region, false, this.isCalm ? flightTime : 0)); }
   melt(slot: number) { this.flights.get(slot)?.melt(); }
   isUp(slot: number) { return this.hung.has(slot); }
   isFlying(slot: number) { const flight = this.flights.get(slot); return !!flight && !flight.isOver; }

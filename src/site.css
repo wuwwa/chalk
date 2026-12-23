@@ -27,12 +27,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-o
 #play:focus-visible { outline: none; }
 #play:focus-visible svg { outline: 3px solid var(--ink); outline-offset: 5px; }
 #play:active svg { transform: scale(0.95); }
-nav, #mine, #notice { z-index: 1; }
+#notes button { position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); left: max(14px, env(safe-area-inset-left)); padding: 11px 18px; border: 0; border-radius: 99px; background: #14150fe6; color: inherit; font: inherit; }
+#notes button:not(:focus-visible) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+nav, #mine, #notice, #notes { z-index: 1; }
 #notice { position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; display: flex; align-items: center; gap: 14px; padding: 11px 20px; border-radius: 99px; background: #14150fe6; white-space: nowrap; opacity: 0; pointer-events: none; transform: translate(-50%, 8px); transition: opacity 0.2s, transform 0.2s; }
 #notice.is-shown { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
 #notice button { margin: -11px -20px -11px 0; padding: 11px 20px 11px 4px; border: 0; background: none; color: #e6c04a; font: inherit; font-weight: 700; cursor: pointer; }
 .cover { position: fixed; inset: 0; z-index: 2; outline: none; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; background: var(--slate); text-align: center; }
 #trouble button { padding: 10px 20px; border: 1.5px solid; border-radius: 99px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 340px) { #mine { padding: 11px 13px; } }
-@media (prefers-reduced-motion: reduce) { #board { transition: none; } }
+@media (max-width: 480px) { #mine { top: calc(max(14px, env(safe-area-inset-top)) + 52px); } }
+@media (prefers-reduced-motion: reduce) { #board { transition: none; } #notice, #notice.is-shown { transform: translate(-50%, 0); } }

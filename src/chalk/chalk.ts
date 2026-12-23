@@ -12,7 +12,7 @@ import { add, times } from './vectors';
 import { ChalkView } from './view';
 import type { ChalkVoice } from './voice';
 
-type Tool = number;
+export type Tool = number;
 interface Hand { tool: Tool; path: Pair[]; glass: Pair; line: ChalkLine | null; reached: Pair; isOverLedge: boolean; isLifted: boolean; borrowedFrom: Tool | null; sinceCrumb: number; drawn: number; startedAt: number; age: number; untraced: number; isGuided: boolean }
 interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean }
 
@@ -75,17 +75,23 @@ export class Chalk {
     this.readyTools(); this.sticks[0].holdReady(); this.onChoose(0);
   }
 
-  calm(isCalm: boolean) { this.isCalm = this.view.isCalm = this.dust.isCalm = this.stage.isCalm = isCalm; }
+  calm(isCalm: boolean) { this.isCalm = this.view.isCalm = this.dust.isCalm = this.stage.isCalm = this.stage.slates.isCalm = isCalm; }
   letGo() { this.lateFingers.forEach(id => this.later(() => this.end(id))); this.lateFingers.clear(); this.dropFingers(); }
   private dropFingers() { this.tapping = null; for (const id of [...this.glasses.keys()]) this.ended(id); this.isMoving = false; this.view.hold([]); }
   settle() { if (this.hand) this.finish(); this.log.end(); }
-  abandon() { this.late = []; this.lateFingers.clear(); if (this.hand) this.travel(); this.letGo(); }
+  abandon() { this.late = []; this.lateFingers.clear(); if (this.hand) this.discard(this.hand); this.letGo(); }
+  private discard(hand: Hand) {
+    if (hand.isOverLedge || !this.board.takeBack()) return this.travel();
+    this.log.drop();
+    (hand.tool === eraserTool ? this.eraser : this.sticks[hand.tool]).release();
+    this.hand = null;
+  }
   get isTravelling() { return this.isMoving; }
   get isBusy() { return this.glasses.size > 0 || !!this.hand; }
 
   choose(tool: Tool) {
     if (tool === this.chosen) return;
-    if (this.hand) this.finish();
+    if (this.hand) this.finishWriting(this.hand);
     (this.chosen === eraserTool ? this.eraser : this.sticks[this.chosen]).putAway();
     this.chosen = tool;
     this.onChoose(tool);

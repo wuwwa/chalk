@@ -1,5 +1,5 @@
 export type StoreName = 'board' | 'notes';
-const version = 2, stores: readonly StoreName[] = ['board', 'notes'], patience = 3000;
+const version = 2, stores: readonly StoreName[] = ['board', 'notes'], patience = 5000;
 let opened: Promise<IDBDatabase> | null = null;
 
 export function settled<Result>(request: IDBRequest<Result>) {
@@ -14,7 +14,7 @@ async function open() {
     for (const name of stores) if (!opening.result.objectStoreNames.contains(name)) opening.result.createObjectStore(name);
   };
   const shelf = await Promise.race([
-    settled(opening), new Promise<never>((_, reject) => { opening.onblocked = () => setTimeout(() => reject(new Error('Storage is held by another page.')), patience); }),
+    settled(opening), new Promise<never>((_, reject) => { setTimeout(() => reject(new Error('Storage did not answer.')), patience); }),
   ]);
   shelf.onversionchange = () => { shelf.close(); forget(); };
   shelf.onclose = forget;

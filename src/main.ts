@@ -43,7 +43,25 @@ async function savePicture(classroom: Classroom) {
   if (!picture) return;
   const link = document.createElement('a'), address = URL.createObjectURL(picture);
   link.href = address; link.download = 'chalk.png'; link.click();
+  tell('Picture saved');
   setTimeout(() => URL.revokeObjectURL(address), 10_000);
+}
+
+const toolNames = ['White', 'Yellow', 'Red', 'Blue', 'Smooth white', 'Eraser'];
+function tell(words: string) {
+  const said = part('said');
+  said.textContent = '';
+  requestAnimationFrame(() => { said.textContent = words; });
+}
+
+function listNotes(classroom: Classroom, slots: readonly number[]) {
+  part('notes').replaceChildren(...slots.map((slot, index) => {
+    const button = document.createElement('button');
+    button.type = 'button'; button.textContent = `Note ${index + 1}`;
+    button.addEventListener('focus', () => { if (button.matches(':focus-visible')) classroom.lookAtWall(); });
+    button.addEventListener('click', () => { classroom.open(slot); canvas.focus({ preventScroll: true }); });
+    return button;
+  }));
 }
 
 const notice = new Notice(part('notice'), canvas);
@@ -104,7 +122,7 @@ async function wipe(classroom: Classroom) {
 
 function undo(classroom: Classroom) {
   if (notice.isOffering) notice.close();
-  void classroom.undo();
+  void classroom.undo().then(() => tell('Undone'));
 }
 
 function bindUndo(classroom: Classroom) {
@@ -143,6 +161,7 @@ async function open() {
   const classroom = openClassroom({
     canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => notice.close(), onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
+    onChoose: tool => tell(toolNames[tool]), onNotes: slots => listNotes(classroom, slots),
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
   });
   bindSound(speaker, isSoundOn);
@@ -150,6 +169,7 @@ async function open() {
   part('save').addEventListener('click', () => void savePicture(classroom));
   bindUndo(classroom);
   window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') return notice.close();
     if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.shiftKey) return;
     event.preventDefault(); undo(classroom);
   });
