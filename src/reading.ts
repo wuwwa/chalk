@@ -3,7 +3,7 @@ import { clamp, gap, layout, nearestTurn, type Pair } from './chalk/layout';
 import type { ChalkView } from './chalk/view';
 import type { Stroke, Touch } from './chalk/strokes';
 
-const settling = 0.7, shortestPause = 0.1, usualPause = 0.45, landing = 0.07, lifting = 0.03, handling = 0.13, longest = 40, fastest = 4, mostSteps = 6, hurried = 8, instant = 40;
+const settling = 0.7, shortestPause = 0.1, usualPause = 0.45, landing = 0.07, lifting = 0.03, handling = 0.13, longest = 40, fastest = 4, mostSteps = 6, hurried = 8, instant = 40, instantRub = 5;
 const between = (from: Touch, to: Touch, share: number): Pair => [
   from.place[0] + (to.place[0] - from.place[0]) * share, from.place[1] + (to.place[1] - from.place[1]) * share,
 ];
@@ -43,7 +43,7 @@ export class Reading {
     if (this.isOver) return;
     const pace = this.isInstant ? instant : this.isHurried ? fastest : this.tempo, { chalk } = this;
     chalk.tempo = pace;
-    if (this.phase === 'writing') return this.write(dt * pace);
+    if (this.phase === 'writing') return this.write(dt * (this.isInstant && this.strokes[this.index].tool === eraserTool ? instantRub : pace));
     this.wait -= this.phase === 'pausing' ? dt * pace : dt;
     if (this.wait > 0) return;
     if (this.phase === 'landing') { this.phase = 'writing'; this.clock = 0; this.next = 1; return; }
@@ -154,7 +154,7 @@ function sweepOf([left, bottom]: Pair, [right, top]: Pair): Stroke {
   let at: Pair = [left, top];
   for (let row = 0; row < rows; row++) {
     const level = top - row * gap, sag = 0.12 + 0.1 * Math.sin(row * 2.4 + left), end: Pair = [row % 2 ? left : right, level - sag];
-    touches.push(...swing(at, end, (0.2 + 0.1 * Math.sin(row * 1.7)) * bowed, pace));
+    touches.push(...swing(at, end, 0.2 * bowed + 0.1 * Math.sin(row * 1.7), pace));
     at = [end[0], level - gap];
     touches.push({ place: at, press: 0.5, after: (gap - sag) / pace });
   }

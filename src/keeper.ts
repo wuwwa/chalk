@@ -66,6 +66,8 @@ export class Keeper {
   markSaved() { this.savedRevision = this.finishedRevision = this.log.revision; }
   private get isFinished() { return !this.beingLaid && !this.isSaving && !this.startsOver && !this.board.touched.size && this.finishedRevision === this.log.revision; }
 
+  get hasUnsaved() { return this.isOn && !this.beingLaid && (this.savedRevision !== this.log.revision || this.startsOver || this.board.touched.size > 0); }
+
   stop() { this.isOn = false; }
 
   private failed() {

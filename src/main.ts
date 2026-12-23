@@ -128,12 +128,13 @@ function undo(classroom: Classroom) {
 function bindUndo(classroom: Classroom) {
   const button = part<HTMLButtonElement>('undo');
   let repeating = 0, hasRepeated = false;
-  button.addEventListener('pointerdown', () => {
+  button.addEventListener('pointerdown', event => {
+    if (event.button) return;
     hasRepeated = false; clearTimeout(repeating);
-    const again = () => { hasRepeated = true; undo(classroom); repeating = window.setTimeout(again, undoEvery); };
+    const again = () => { if (!classroom.strokes.length) return; hasRepeated = true; undo(classroom); repeating = window.setTimeout(again, undoEvery); };
     repeating = window.setTimeout(again, undoHeldFor);
   });
-  for (const ending of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ending, () => clearTimeout(repeating));
+  for (const ending of ['pointerup', 'pointercancel', 'contextmenu', 'blur']) window.addEventListener(ending, () => clearTimeout(repeating));
   button.addEventListener('click', event => { if (!hasRepeated || !event.detail) undo(classroom); hasRepeated = false; });
 }
 

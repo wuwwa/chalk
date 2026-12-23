@@ -219,12 +219,12 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     });
   }
 
-  function isActive() { return !!reading || isMoving || returning > 0 || chalk.isBusy || chalk.view.isTurning; }
+  function isActive() { return !!reading || isMoving || returning > 0 || !!keeper?.hasUnsaved || chalk.isBusy || chalk.view.isTurning; }
   function skipsFrame(elapsed: number) {
     const { view } = chalk, seen = view.roll + view.centre[0] * 7 + view.height * 13;
     if (seen !== lastSeen) restingFor = 0;
     lastSeen = seen;
-    restingFor = isActive() ? 0 : restingFor + elapsed;
+    restingFor = isActive() ? 0 : restingFor + Math.min(elapsed, slowest);
     isOddFrame = !isOddFrame;
     return restingFor > settledAfter && (isOddFrame || calmer.matches);
   }
@@ -256,12 +256,12 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
   function pictureOf(windows?: [Pair, Pair][]): Promise<Blob | null> {
     const sheet = document.createElement('canvas'), ink = sheet.getContext('2d')!;
-    const views = windows ?? [], repeated = views.length > 1 ? repeatedAbove(views[views.length - 1]) : 0;
-    sheet.width = canvas.width; sheet.height = canvas.height * Math.max(1, views.length) - repeated;
+    const views = windows ?? [], repeated = views.map((spot, index) => index ? repeatedAbove(spot) : 0), start = (index: number) => index * canvas.height - repeated.slice(0, index).reduce((sum, above) => sum + above, 0);
+    sheet.width = canvas.width; sheet.height = start(Math.max(1, views.length));
     const expose = (index: number) => {
-      const above = index && index === views.length - 1 ? repeated : 0;
+      const above = repeated[index] ?? 0;
       chalk.showTidy();
-      ink.drawImage(canvas, 0, above, canvas.width, canvas.height - above, 0, index * canvas.height, canvas.width, canvas.height - above);
+      ink.drawImage(canvas, 0, above, canvas.width, canvas.height - above, 0, start(index), canvas.width, canvas.height - above);
     };
     if (windows) windows.forEach((spot, index) => chalk.view.framing(...spot, () => expose(index))); else expose(0);
     chalk.show(0);
@@ -336,6 +336,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       const { seen, hidden, fringe } = sweepsOver(chalk.view, strokes);
       if (calmer.matches) await lay([seen]);
       else await new Promise<void>(done => { reading = new Reading(chalk, [seen], false, () => { reading = null; done(); }); });
+      chalk.firmness = 2.6;
       await lay(hidden);
       chalk.firmness = faintWipe;
       await lay(fringe);

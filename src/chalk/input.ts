@@ -41,12 +41,16 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     isDrawing = false; chalk.ended(keyboardFinger);
     tell(); showCursor(!cursor.hidden);
   }
+  function turnBack() {
+    if (turnedFrom !== null) chalk.pick(turnedFrom);
+    turnedFrom = null;
+  }
   function release(event: PointerEvent) {
     if (resting?.pointerId === event.pointerId) resting = null;
     if (pen === event.pointerId) { pen = null; lastPen = event.timeStamp; }
     if (!pointers.delete(event.pointerId)) return;
     chalk.ended(event.pointerId);
-    if (turnedFrom !== null) { chalk.pick(turnedFrom); turnedFrom = null; }
+    turnBack();
     tell();
   }
   function press(event: PointerEvent) {
@@ -64,7 +68,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     if (!pointers.has(first.pointerId)) press(first);
     return true;
   }
-  function clear() { pointers.clear(); pen = null; resting = null; held.clear(); isDrawing = false; chalk.letGo(); showCursor(false); tell(); }
+  function clear() { pointers.clear(); pen = null; resting = null; held.clear(); isDrawing = false; chalk.letGo(); turnBack(); showCursor(false); tell(); }
 
   canvas.addEventListener('pointerdown', event => {
     const isTurned = event.pointerType === 'pen' && event.button === eraserEnd;
