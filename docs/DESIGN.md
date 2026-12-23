@@ -90,8 +90,8 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
   room; a tall note shows its first lines. Taking it down replays the strokes unseen and silent.
 - Taking a slate down keeps whatever was on the board first. Wiping a taken-down note removes it, with the same Undo.
 - A stroke begun during a wipe is held and drawn when the wipe ends. The board cannot be pulled while it is being wiped.
-- Save makes a picture of all the writing, one view above another when it is taller than the
-  window, split between lines, without tools or dust in the way.
+- Save makes a picture of all the writing, joined into one tall board with a single ledge when it is
+  taller than the window, split between lines, without tools or dust in the way.
 - The wall holds `slotCount` slates. With a full wall, Keep shows the wall and stays
   there, and taking one down swaps it with the board.
 - During the look at the wall after Keep, a stroke anywhere means the next note: the view hurries home and the stroke is

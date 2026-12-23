@@ -255,20 +255,22 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     if (lastNotes !== String(slots)) { lastNotes = String(slots); onNotes(slots); }
   }
 
-  function repeatedAbove(spot: [Pair, Pair]) {
-    let above = 0;
-    chalk.view.framing(...spot, top => { above = Math.round((1 - top) / 2 * canvas.height); });
-    return above;
+  function rowsOf(spot: [Pair, Pair], isFirst: boolean, isLast: boolean): Pair {
+    let rows: Pair = [0, canvas.height];
+    const rowAt = (glass: number) => Math.round((1 - glass) / 2 * canvas.height);
+    chalk.view.framing(...spot, (top, bottom) => { rows = [isFirst ? 0 : rowAt(top), isLast ? canvas.height : rowAt(bottom)]; });
+    return rows;
   }
 
   function pictureOf(windows?: [Pair, Pair][]): Promise<Blob | null> {
     const sheet = document.createElement('canvas'), ink = sheet.getContext('2d')!;
-    const views = windows ?? [], repeated = views.map((spot, index) => index ? repeatedAbove(spot) : 0), start = (index: number) => index * canvas.height - repeated.slice(0, index).reduce((sum, above) => sum + above, 0);
-    sheet.width = canvas.width; sheet.height = start(Math.max(1, views.length));
+    const rows = windows?.map((spot, index) => rowsOf(spot, !index, index === windows.length - 1)) ?? [[0, canvas.height]];
+    const start = (index: number) => rows.slice(0, index).reduce((sum, [from, to]) => sum + to - from, 0);
+    sheet.width = canvas.width; sheet.height = start(rows.length);
     const expose = (index: number) => {
-      const above = repeated[index] ?? 0;
+      const [from, to] = rows[index];
       chalk.showTidy();
-      ink.drawImage(canvas, 0, above, canvas.width, canvas.height - above, 0, start(index), canvas.width, canvas.height - above);
+      ink.drawImage(canvas, 0, from, canvas.width, to - from, 0, start(index), canvas.width, to - from);
     };
     if (windows) windows.forEach((spot, index) => chalk.view.framing(...spot, () => expose(index))); else expose(0);
     chalk.show(0);

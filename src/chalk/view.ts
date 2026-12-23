@@ -135,11 +135,11 @@ export class ChalkView {
     return left < 0.95 && right > -0.95 && bottom < ceiling && top > layout.ledgeTop;
   }
 
-  framing(low: Pair, high: Pair, look: (top: number) => void) {
+  framing(low: Pair, high: Pair, look: (top: number, bottom: number) => void) {
     const { centre, height, roll, aim } = this, tall = clamp((high[0] - low[0] + 2.4) / this.aspect, layout.viewHeight, this.tallest), edge = this.edgeAt(tall);
     this.arrive({ across: clamp((low[0] + high[0]) / 2, -edge, edge), height: tall, roll: this.rollFor(low[1], high[1], tall, 0) });
-    const middle = (low[1] + high[1]) / 2;
-    look(this.glassAt(high[1] + nearestTurn(middle, this.roll + 1) - middle - this.roll));
+    const middle = (low[1] + high[1]) / 2, shift = nearestTurn(middle, this.roll + 1) - middle - this.roll;
+    look(this.glassAt(high[1] + shift), this.glassAt(low[1] + shift));
     Object.assign(this, { centre, height, roll, aim });
   }
 
