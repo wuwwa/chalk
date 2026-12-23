@@ -144,7 +144,7 @@ export class ChalkDust {
   beat([x, y]: Pair, facing: number, amount: number) {
     const { random } = this, c = Math.cos(facing), s = Math.sin(facing);
     const out = (along: number, across: number): Pair => [c * along - s * across, s * along + c * across];
-    for (let index = 0; index < Math.floor(8 + 44 * amount); index++) {
+    for (let index = 0; index < Math.floor(2 + 50 * amount); index++) {
       const [outX, outY] = out(random.range(-1, 1) * 0.55, random.range(-1, 1) * 0.3), push = random.range(2.5, 11) * (0.4 + amount);
       this.puff({ place: [x + outX, y + outY, random.range(0.1, 0.5)], speed: [outX * push, outY * push + 0.2, random.range(0.5, 2.2)], size: random.range(0.18, 0.42), growth: random.range(0.35, 0.8), life: random.range(1.8, 4.2), density: random.range(0.24, 0.55) * (0.25 + amount), tint: felted });
     }
