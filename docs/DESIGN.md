@@ -6,8 +6,11 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 
 - `src/main.ts`, `src/classroom.ts`: the page, its buttons, and the frame loop.
 - `src/speaker.ts`, `src/haptics.ts`: audio output and phone vibration.
-- `src/keeper.ts`: keeps the board between visits, in the browser's own storage. Only the tiles that changed are saved.
-- `src/notes.ts`, `src/chalk/slates.ts`: kept boards, and the slates they become on the wall. `src/storage.ts` holds both.
+- `src/keeper.ts`: keeps the board between visits, in the browser's own storage. `src/turn-taking.ts` gives it to one tab.
+- `src/notes.ts`, `src/chalk/slates.ts`, `print.ts`: kept boards, the slates they become, and the small drawing on each.
+  `src/storage.ts` holds both.
+- `src/offline.ts`, `src/offline.worker.ts`: the page opens without a connection after the first visit.
+- `src/chalk/view.ts`: the camera, and how far the board is pulled. `src/chalk/history.ts`: undo.
 - `src/letter.ts`, `src/reading.ts`: a board packed into a link, and the hand that writes it out again.
 - `src/chalk/chalk.ts`: the hand. Which tool is held, and what each stroke does to the board, dust, sound and view.
 - `src/chalk/board.ts`, `board-shaders.ts`: the board's surface, kept as textures and painted patch by patch.
@@ -17,14 +20,18 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 
 ## Rules
 
-- Units: one unit is about 15 cm. The board is 22 by 8, x from -11 to 11.
-- The chalk strikes just above the finger, so the tip and its crumbs stay visible.
+- Units: one unit is about 15 cm. The board's window is 22 by 8, x from -11 to 11.
+- It is a roller board: the surface is an 18 unit loop with two joints, pulled up and down behind a fixed frame and ledge.
+  Strokes are stored on the loop, so a place in the room is the loop place minus `view.roll`. Painting splits at the seam.
+- Under a finger the chalk strikes just above it, so the tip stays visible. A mouse or pen writes exactly where it points.
+- A pen in use makes the page ignore a resting palm for 8 seconds.
 - The chosen tool stays in the hand until another is picked.
 - The grain belongs to the board, so going over a line fills it in.
 - The eraser smears and leaves ghosts. A clean wipe loses the look.
 - One sun lights everything. The window shape is worked out per point, so dust lights up as it crosses the beam.
 - Pressure is one value from 0 to 1, taken from speed, stillness, pounding, contact size and pen force. It drives width,
   density, crumbs, wear, sound and vibration together. At 0.9 a landing is a boom and the stick snaps.
+- Pounding is quick taps on one spot, from the fourth tap. A looser rule set the boom off while writing dots and `=`.
 - Laying the stick on its side takes four tight reversals. A looser rule turned a written "w" into a smudge.
 - The fifth stick is the smooth, coated kind mathematicians like: solid creamy line, almost no dust, does not snap.
 - The board opens dirty but free to write on: ghosts, smears and haze, no bold sums.
@@ -40,8 +47,16 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 
 ## Speed
 
-Drawing resolution starts at up to twice the screen's points and steps down by itself after a run of slow frames.
-Touch devices use smaller textures.
+Drawing resolution starts at up to twice the screen's points and eases down after a run of slow frames.
+Touch devices use smaller textures. After 6 idle seconds the room is drawn at 30 frames a second, and a hidden page rests.
+
+## Never lose writing
+
+- Strokes are saved first, about once a second and whenever the page hides. The painted tiles follow, and a board whose
+  tiles are missing or out of date is rebuilt from its strokes.
+- One tab owns the board. A newer tab takes it, and the older one reloads when it is looked at again.
+- If the browser drops the graphics context, the writing is saved and the page reloads once.
+- If saving fails the page says so and keeps trying.
 
 ## Links
 
@@ -55,9 +70,12 @@ Touch devices use smaller textures.
 ## Wipe and Keep
 
 - Wipe is the real eraser swept by the same hand, pressed 1.7 times harder. It leaves a faint ghost on purpose.
-- After a wipe the strokes are forgotten, so erased writing never travels in a link or a note. Undo lasts 8 seconds, or
-  until the next stroke, and rebuilds the board from its strokes.
-- A note is its strokes and a small print of the written part. Taking it down replays the strokes unseen and silent.
+- After a wipe the strokes are forgotten, so erased writing never travels in a link or a note. Undo
+  brings the wiped board back until something new is kept or wiped.
+- Undo takes back one stroke. The tiles a stroke touches are copied first, so recent steps are exact and instant; older ones
+  rebuild the board from its strokes.
+- A note is its strokes. The drawing on its slate is made from them, without dust or ghosts, so it reads from across the
+  room. Taking it down replays the strokes unseen and silent.
 - Taking a slate down keeps whatever was on the board first. Wiping a taken-down note removes it, with the same Undo.
-- The wall holds 16.
+- The wall holds `slotCount` slates. With a full wall, taking one down swaps it with the board.
 - When the opening board changes, raise `look` in `board.ts`: saved boards are then rebuilt from their strokes.

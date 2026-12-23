@@ -7,6 +7,8 @@ A sunlit blackboard to write on, in the browser.
 Slow lines are dense, fast ones show the grain of the board. Pound one spot and the stick snaps. The eraser smears before
 it cleans. Step back and the board is on the wall of a classroom.
 
+It is a roller board: pull it up for more room, and it comes round again.
+
 Wipe the board when you are done, or keep it: it goes up on the classroom wall as a small slate. Step back and tap a slate to
 take it down again.
 
@@ -22,9 +24,11 @@ scene and no runtime dependencies.
 | --- | --- | --- | --- |
 | Draw | Drag | Drag | Arrows, hold Space |
 | Change tool | Tap the ledge | Click the ledge | 1 to 6 |
+| Pull the board | Two fingers, or drag below the ledge | Wheel, or drag below the ledge | Page Up and Page Down |
 | Travel | Two fingers | Trackpad scroll, or Shift and wheel | Arrows past the edge |
+| Undo | Button | Button | Command or Control Z |
 | Take a note down | Tap its slate | Click its slate | |
-| Zoom | Pinch | Wheel, or pinch on a trackpad | + and - |
+| Zoom | Pinch | Control and wheel, or pinch on a trackpad | + and - |
 
 ## Run it
 
@@ -33,7 +37,8 @@ npm install
 npm run dev
 ```
 
-`npm run build` type checks and writes the site to `dist/`.
+`npm run build` type checks and writes the site to `dist/`. Set `CHALK_URL` to the site's address so shared links show their
+picture. Serve `sw.js` without long caching.
 
 How it works and why is in [docs/DESIGN.md](docs/DESIGN.md).
 
