@@ -8,9 +8,14 @@
     <meta name="theme-color" content="#14150f" />
     <meta property="og:title" content="Chalk" />
     <meta property="og:description" content="A sunlit blackboard to write on." />
+    <meta property="og:type" content="website" />
     <meta property="og:image" content="./share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="/src/site.css" />
   </head>
   <body>
@@ -42,7 +47,8 @@
     <a id="mine" href="./" hidden>My board</a>
     <button id="play" type="button" aria-label="Play" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z" /></svg></button>
     <div id="notice" role="status"><span></span><button type="button" hidden>Undo</button></div>
-    <div id="trouble" role="alert" hidden><p></p><button type="button">Try again</button></div>
+    <div id="trouble" class="cover" role="alert" tabindex="-1" hidden><p></p><button type="button">Try again</button></div>
+    <noscript><p class="cover">Needs JavaScript</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
