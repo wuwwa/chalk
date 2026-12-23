@@ -23,15 +23,15 @@ scene and no runtime dependencies.
 | | Touch | Mouse | Keyboard |
 | --- | --- | --- | --- |
 | Draw | Drag | Drag | Arrows, hold Space |
-| Change tool | Tap the ledge | Click the ledge | 1 to 6 |
-| Pull the board | Two fingers, or drag below the ledge | Wheel, or drag below the ledge | Page Up and Page Down |
+| Change tool | Tap the ledge | Click the ledge | 1 to 6, E for the eraser and back |
+| Pull the board | Two fingers, or drag below the ledge | Wheel, middle button, Space and drag, or drag below the ledge | Page Up and Page Down |
 | Travel | Two fingers | Trackpad scroll, or Shift and wheel | Arrows past the edge |
-| Undo | Button, hold for more | Button, hold for more | Command or Control Z |
-| Redo | | | Shift and Command or Control Z |
+| Undo | Two-finger tap, or button, hold for more | Button, hold for more | Command or Control Z |
+| Redo | Three-finger tap | | Shift and Command or Control Z |
 | Rub out | Eraser | Right button | 6 |
 | Copy or save a picture | Button to save | Button to save | Command or Control C, S |
 | Take a note down | Tap its slate | Click its slate | Tab to the note, Enter |
-| Keep, or see the wall | Button | Button | Tab to Keep, Enter |
+| Keep, or see the wall | Button | Button | Tab to Keep, Enter; Escape comes back |
 | Zoom | Pinch | Control and wheel, or pinch on a trackpad | + and - |
 
 ## Run it

@@ -6,6 +6,8 @@ textarea { user-select: text; -webkit-user-select: text; }
 #room { position: fixed; inset: 0; overflow: hidden; }
 #board { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease; cursor: crosshair; touch-action: none; outline: none; }
 #board.is-open { opacity: 1; }
+.still { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity 0.22s ease; }
+.still.is-gone { opacity: 0; }
 #cursor { position: absolute; width: 30px; height: 30px; transform: translate(-50%, -50%); border: 1.5px solid var(--ink); border-radius: 50%; pointer-events: none; }
 #cursor::after { content: ''; position: absolute; inset: 11px; border-radius: 50%; background: var(--ink); }
 #cursor.is-active { width: 42px; height: 42px; border-style: dashed; }
@@ -23,8 +25,9 @@ nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-wi
 button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (hover: hover) { nav button:hover { background: #14150fb3; } }
 #mine { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); padding: 11px 18px; border-radius: 99px; background: #14150f73; color: inherit; text-decoration: none; white-space: nowrap; }
-#play { position: fixed; inset: 0; display: grid; place-items: center; width: 100%; border: 0; background: none; color: var(--slate); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-#play svg { width: 92px; height: 92px; padding: 24px 21px 24px 27px; border-radius: 50%; background: var(--ink); box-shadow: 0 10px 40px #0009; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+#play { position: fixed; inset: 0; display: grid; place-items: center; width: 100%; border: 0; background: none; color: var(--slate); cursor: pointer; transition: opacity 0.25s; -webkit-tap-highlight-color: transparent; }
+#play.is-gone { opacity: 0; pointer-events: none; }
+#play svg { width: 148px; height: 148px; border-radius: 50%; overflow: visible; fill: #f1ecdc24; stroke: var(--ink); stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 14px #14150fcc); }
 #play:focus-visible { outline: none; }
 #play:focus-visible svg { outline: 3px solid var(--ink); outline-offset: 5px; }
 #play:active svg { transform: scale(0.95); }

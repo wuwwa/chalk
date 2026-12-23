@@ -26,14 +26,20 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - Under a finger the chalk strikes just above it, so the tip stays visible. A mouse or pen writes exactly where it points.
 - A pen in use makes the page ignore a resting palm for 8 seconds, and takes back a mark the palm had begun. The pen's
   eraser end is the eraser, and so is a mouse's right button; the chalk comes back on release.
-- The chosen tool stays in the hand until another is picked.
+- The chosen tool stays in the hand until another is picked. It follows a mouse or pen over the board and rests after 3 still
+  seconds.
+- Hidden replays (undo, taking a note down, a wipe's end) use spare tools, so the ones on show never jump.
+- Writing passes straight through the buttons: a press that moves, or one that lands mid-word, is chalk. They fade while
+  writing. A lone tap beside a button leaves no mark.
+- A thumb parked at the edge of a phone is not a finger.
 - Tapping the eraser's place while holding it puts it back, and the last chalk returns to the hand.
 - The grain belongs to the board, so going over a line fills it in.
 - Rubbing a small spot uses the eraser's corner, so one letter can go; a wider rub lays the whole felt down.
 - Writing always wins: near the ledge only a press on a tool takes it, and the joint never grabs.
 - Zoomed in, the ledge shrinks to a strip and the hand gets lighter, so small writing has room and stays open.
 - Zoomed out to the room, the chalk in hand lies on the ledge.
-- The camera moves sideways only when a stroke heads that way, never because a line begins at the margin.
+- The camera moves sideways only when a stroke heads that way, never because a line begins at the margin. Pulling the board
+  up after the view drifted returns it to the start of the line, so lines on a phone stay under one another.
 - The page claims touches (`touchstart`), or phones hold back the first 15 pixels and small loops vanish.
 - The eraser smears and leaves ghosts. A clean wipe loses the look.
 - One sun lights everything. The window shape is worked out per point, so dust lights up as it crosses the beam.
@@ -86,12 +92,13 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
 
 - Wipe is the real eraser swept by the same hand, pressed 1.7 times harder. It leaves a faint ghost on purpose.
 - After a wipe the strokes are forgotten, so erased writing never travels in a link or a note. Undo
-  brings the wiped board back until something new is kept or wiped.
+  brings the wiped board back until something new is kept or wiped. On a taken-down note or a letter, Undo stops at the
+  writing it arrived with.
 - Undo takes back one stroke. The tiles a stroke touches are copied first, so recent steps are exact and instant; older ones
   rebuild the board from its strokes.
 - Undone strokes can be redone until something new is written, wiped, kept or taken down.
 - A note is its strokes. The drawing on its slate is made from them, without dust or ghosts, so it reads from across the
-  room; a tall note shows its first lines. Taking it down replays the strokes unseen and silent.
+  room; a tall note shows its first lines and is cut between lines. Taking it down replays the strokes unseen and silent.
 - Taking a slate down keeps whatever was on the board first. Wiping a taken-down note removes it, with the same Undo.
 - A stroke begun during a wipe is held and drawn when the wipe ends. The board cannot be pulled while it is being wiped.
 - Save makes a picture of all the writing, joined into one tall board with a single ledge when it is

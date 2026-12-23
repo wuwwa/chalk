@@ -5,7 +5,7 @@ import type { Stroke } from './strokes';
 const lineWidth = 0.08, thinnest = 3, rubbedOut = 0.97, solid = 1, grit = 0.42;
 
 export function printOf(strokes: readonly Stroke[]): { print: Uint8Array<ArrayBuffer>; region: Region } {
-  const region = regionOf(boundsOfWriting(strokes)), { printWidth, printHeight } = slate;
+  const region = regionOf(writing(strokes)), { printWidth, printHeight } = slate;
   const sheet = document.createElement('canvas');
   sheet.width = printWidth; sheet.height = printHeight;
   const ink = sheet.getContext('2d', { willReadFrequently: true })!, scale = printWidth / (region.high[0] - region.low[0]);
@@ -47,8 +47,7 @@ function gritty(pixels: Uint8ClampedArray) {
   return print;
 }
 
-function boundsOfWriting(strokes: readonly Stroke[]): [Pair, Pair] {
-  const written = strokes.filter(({ tool }) => tool < chalks.length), places = (written.length ? written : strokes).flatMap(({ touches }) => touches.map(({ place }) => place));
-  const ends = (axis: 0 | 1, pick: (a: number, b: number) => number) => places.reduce((best, place) => pick(best, place[axis]), places[0][axis]);
-  return [[ends(0, Math.min), ends(1, Math.min)], [ends(0, Math.max), ends(1, Math.max)]];
+function writing(strokes: readonly Stroke[]) {
+  const written = strokes.filter(({ tool }) => tool < chalks.length);
+  return written.length ? written : strokes;
 }

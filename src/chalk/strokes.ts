@@ -64,3 +64,18 @@ function strayed({ place: [x, y], press }: Touch, from: Touch, to: Touch) {
   const pressed = from.press + (to.press - from.press) * share;
   return Math.hypot(x - from.place[0] - wide * share, y - from.place[1] - tall * share) + Math.abs(press - pressed) * pressWeight;
 }
+
+export function boundsOf(strokes: readonly Stroke[]): [low: Pair, high: Pair] {
+  const low: Pair = [Infinity, Infinity], high: Pair = [-Infinity, -Infinity];
+  for (const { touches } of strokes) for (const { place } of touches) for (const axis of [0, 1]) {
+    low[axis] = Math.min(low[axis], place[axis]); high[axis] = Math.max(high[axis], place[axis]);
+  }
+  return [low, high];
+}
+
+export function betweenLines(strokes: readonly Stroke[], from: number, to: number) {
+  const spans = strokes.map(stroke => boundsOf([stroke])).map(([low, high]) => [low[1], high[1]]);
+  const crossed = (level: number) => spans.filter(([low, high]) => low < level && high > level).length;
+  const levels = Array.from({ length: 26 }, (_, index) => from + (to - from) * index / 25);
+  return levels.reduce((best, level) => crossed(level) < crossed(best) ? level : best);
+}

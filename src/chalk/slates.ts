@@ -1,6 +1,7 @@
 import { brush } from './gl';
 import { layout, nearestTurn, smooth, type Pair, type Place } from './layout';
 import { sun, place } from './scene-shaders';
+import { betweenLines, boundsOf, type Stroke } from './strokes';
 import { around, blend, type Turn } from './vectors';
 
 export const slate = { width: 2.45, height: 1.77, thick: 0.06, border: 0.1, printWidth: 360, printHeight: 252, columns: 4, rows: 4 };
@@ -11,7 +12,7 @@ export interface Region { low: Pair; high: Pair }
 export interface SlatePose { slot: number; place: Place; grow: number; turn: Turn; cover: number }
 
 const face: Pair = [slate.width - slate.border * 2, slate.height - slate.border * 2];
-const readableAcross = 4.6, flightTime = 0.95, meltTime = 0.35;
+const mostLines = 5.4, flightTime = 0.95, meltTime = 0.35, formTime = 0.24;
 const depth = layout.wallDepth + slate.thick;
 
 function restOf(slot: number): SlatePose {
@@ -24,10 +25,11 @@ export function inRoom({ low, high }: Region, roll: number): Region {
   return { low: [low[0], low[1] + shift], high: [high[0], high[1] + shift] };
 }
 
-export function regionOf([low, high]: [Pair, Pair]): Region {
-  const margin = 0.25, written = high[0] - low[0] + margin * 2, whole = Math.max(2.2, written, (high[1] - low[1] + margin * 2) * face[0] / face[1]);
-  const wide = Math.min(whole, Math.max(readableAcross, written * 1.5)), tall = wide * face[1] / face[0];
-  const x = (low[0] + high[0]) / 2, y = wide < whole ? high[1] + margin - tall / 2 : (low[1] + high[1]) / 2;
+export function regionOf(strokes: readonly Stroke[]): Region {
+  const margin = 0.25, [low, high] = boundsOf(strokes), top = high[1] + margin, written = high[0] - low[0] + margin * 2;
+  const most = Math.max(mostLines, written * face[1] / face[0]), isWhole = top - low[1] + margin <= most;
+  const bottom = isWhole ? low[1] - margin : betweenLines(strokes, top - most, top - most * 0.7);
+  const wide = Math.max(2.2, written, (top - bottom) * face[0] / face[1]), tall = wide * face[1] / face[0], x = (low[0] + high[0]) / 2, y = (top + bottom) / 2;
   return { low: [x - wide / 2, y - tall / 2], high: [x + wide / 2, y + tall / 2] };
 }
 
@@ -35,16 +37,18 @@ const blendTurn = ([, , z, w]: Turn, share: number): Turn => around([0, 0, 1], 2
 
 class Flight {
   private melted: number | null = null;
-  constructor(private readonly slot: number, private readonly region: Region, readonly isGoingUp: boolean, private clock: number) {}
+  private clock: number;
+  constructor(private readonly slot: number, private readonly region: Region, readonly isGoingUp: boolean, isCalm: boolean) { this.clock = isCalm ? flightTime : isGoingUp ? -formTime : 0; }
   update(dt: number) { this.clock += dt; if (this.melted !== null) this.melted += dt; }
   melt() { this.melted ??= 0; }
   get isGone() { return this.melted !== null && this.melted >= meltTime; }
+  get isForming() { return this.clock < 0; }
   get isOver() { return this.clock >= flightTime; }
   get pose(): SlatePose {
     const { low, high } = this.region, rest = restOf(this.slot), share = smooth(0, flightTime, this.clock), t = this.isGoingUp ? share : 1 - share;
     const place = blend([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, slate.thick * 1.5], rest.place, t), grow = (high[0] - low[0]) / face[0];
     place[2] += 1.6 * 4 * t * (1 - t);
-    return { slot: this.slot, place, grow: grow + (1 - grow) * t, turn: blendTurn(rest.turn, t), cover: 1 - smooth(0, meltTime, this.melted ?? 0) };
+    return { slot: this.slot, place, grow: grow + (1 - grow) * t, turn: blendTurn(rest.turn, t), cover: smooth(-formTime, 0, this.clock) * (1 - smooth(0, meltTime, this.melted ?? 0)) };
   }
 }
 
@@ -55,10 +59,11 @@ export class SlateWall {
 
   hang(slot: number) { this.hung.add(slot); }
   takeAway(slot: number) { this.hung.delete(slot); this.flights.delete(slot); }
-  rise(slot: number, region: Region) { this.hung.add(slot); this.flights.set(slot, new Flight(slot, region, true, this.isCalm ? flightTime : 0)); }
-  fall(slot: number, region: Region) { this.flights.set(slot, new Flight(slot, region, false, this.isCalm ? flightTime : 0)); }
+  rise(slot: number, region: Region) { this.hung.add(slot); this.flights.set(slot, new Flight(slot, region, true, this.isCalm)); }
+  fall(slot: number, region: Region) { this.flights.set(slot, new Flight(slot, region, false, this.isCalm)); }
   melt(slot: number) { this.flights.get(slot)?.melt(); }
   isUp(slot: number) { return this.hung.has(slot); }
+  isForming(slot: number) { return !!this.flights.get(slot)?.isForming; }
   isFlying(slot: number) { const flight = this.flights.get(slot); return !!flight && !flight.isOver; }
 
   update(dt: number) {

@@ -14,7 +14,7 @@ import type { ChalkVoice } from './voice';
 
 export type Tool = number;
 interface Hand { tool: Tool; path: Pair[]; glass: Pair; line: ChalkLine | null; reached: Pair; isOverLedge: boolean; isLifted: boolean; borrowedFrom: Tool | null; sinceCrumb: number; drawn: number; startedAt: number; age: number; untraced: number; isGuided: boolean }
-interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean }
+interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean; isPulling?: boolean }
 
 export const eraserTool: Tool = chalks.length;
 const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, hoverLift = 0.2, hoverRests = 3, wideFrom = 13, nearlyHome = 1.02, farFromHome = 1.15;
@@ -32,7 +32,9 @@ export class Chalk {
   isVisiting = false;
   isComingHome = false;
   goHome: (() => void) | null = null;
+  isCovered = false;
   get isHoldingBack() { return this.isComingHome && this.late.length > 0; }
+  get hasHeldStrokes() { return this.late.length > 0; }
   isWaitingToWrite = false;
   private late: { at: number; glass?: Pair; act: () => void }[] = [];
   private readonly lateFingers = new Set<number>();
@@ -128,6 +130,7 @@ export class Chalk {
     this.onChoose(tool);
   }
 
+  swapEraser() { this.pick(this.chosen === eraserTool ? this.lastChalk : eraserTool); }
   pick(tool: Tool) {
     if (this.interrupted || tool === this.chosen || !this.isFree(tool)) return;
     this.choose(tool);
@@ -135,15 +138,17 @@ export class Chalk {
     this.voice.pickedUp();
   }
 
-  began(id: number, { glass, contact, pencil, isPrecise }: Finger) {
+  began(id: number, finger: Finger) {
+    const { glass } = finger;
     if (this.interrupted) {
-      if (this.isWaitingToWrite) this.beginLater(id, { glass, contact, pencil, isPrecise });
+      if (this.isWaitingToWrite) this.beginLater(id, finger);
       return this.interrupted();
     }
+    if (this.isCovered) return this.beginLater(id, finger);
     if (this.isVisiting && !this.glasses.size && this.slotAt(glass) === null) this.goHome?.();
-    if (this.isComingHome) return this.bringHome(id, { glass, contact, pencil, isPrecise });
+    if (this.isComingHome) return this.bringHome(id, finger);
     this.catchUp();
-    this.begin(id, { glass, contact, pencil, isPrecise });
+    this.begin(id, finger);
   }
   private bringHome(id: number, finger: Finger) {
     if (!this.late.length) this.isLateFromAfar = this.view.scale > farFromHome;
@@ -151,7 +156,7 @@ export class Chalk {
     this.beginLater(id, finger);
   }
   private beginLater(id: number, finger: Finger) { this.lateFingers.add(id); this.later(() => this.begin(id, finger), finger.glass); }
-  private begin(id: number, { glass, contact, pencil, isPrecise }: Finger) {
+  private begin(id: number, { glass, contact, pencil, isPrecise, isPulling }: Finger) {
     if (this.glasses.size >= 2) return;
     const passing = this.isVisiting ? { glass, contact, pencil, isPrecise } : null;
     this.isVisiting = false; this.isPrecise = isPrecise;
@@ -160,6 +165,7 @@ export class Chalk {
     this.glasses.set(id, glass);
     if (this.glasses.size > 1) { this.tapping = this.puttingBack = null; return this.travel(); }
     this.view.stopGlide();
+    if (isPulling) return this.travel();
     const { view } = this, place = view.spot(glass), slot = this.slotAt(glass);
     if (slot !== null) { this.tapping = { slot, glass, passing }; return this.travel(); }
     if (this.isOnLedge(glass)) {
@@ -212,6 +218,7 @@ export class Chalk {
     return this.isLateFromAfar && !this.lateFingers.size && !!first && others.every(glass => gap(glass, first) < tapSlack);
   }
   private catchUp() {
+    if (this.isCovered) return;
     if (this.isComingHome) {
       if (this.view.isTurning) return;
       if (this.late.length && this.view.scale > nearlyHome) return this.goHome?.();

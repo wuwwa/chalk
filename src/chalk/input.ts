@@ -1,17 +1,20 @@
 import { eraserTool, type Chalk, type Tool } from './chalk';
 import type { Pair } from './layout';
 
-const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, passSlack = 6, midWord = 600, letterWide = 64, clickLag = 400;
+const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, passSlack = 6, midWord = 600, letterWide = 64, clickLag = 400, nearButton = 18, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 12;
 const steers: Readonly<Record<string, Pair>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 export interface ChalkInput { advance(dt: number): void; clear(): void; setEnabled(isEnabled: boolean): void; dispose(): void }
 
 const cursors = { press: 'pointer', pull: 'grab', held: 'grabbing', write: 'crosshair' } as const;
 
-export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, chalk: Chalk, over: HTMLElement, onActive: (isActive: boolean) => void): ChalkInput {
+export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, chalk: Chalk, over: HTMLElement, onActive: (isActive: boolean) => void, onFingersTapped: (fingers: number) => void): ChalkInput {
   const pointers = new Set<number>(), held = new Set<string>(), listening = new AbortController(), { signal } = listening;
   let isEnabled = true, isDrawing = false, spot: Pair = [0, 0.1], pen: number | null = null, lastPen = -Infinity, resting: PointerEvent | null = null, turnedFrom: Tool | null = null;
   let pressed: PointerEvent | null = null, lifted: PointerEvent | null = null, passing: number | null = null, passedAt = -Infinity;
+  let isSpaceHeld = false;
+  const touching = new Map<number, { from: PointerEvent; isStill: boolean }>();
+  let mostTouching = 0, touchedAt = 0;
 
   const glassAt = (clientX: number, clientY: number): Pair => {
     const { left, top, width, height } = canvas.getBoundingClientRect(), half = Math.max(1, height / 2);
@@ -22,6 +25,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     contact: Math.max(event.width, event.height) / 2,
     pencil: event.pointerType === 'pen' ? event.pressure : null,
     isPrecise: event.pointerType !== 'touch',
+    isPulling: event.pointerType === 'mouse' && (isSpaceHeld || event.button === middleButton),
   });
   function tell() {
     const isActive = pointers.size > 0 || isDrawing;
@@ -75,11 +79,21 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     if (!pointers.has(first.pointerId)) press(first);
     return true;
   }
-  function clear() { pointers.clear(); pen = null; resting = null; held.clear(); isDrawing = false; chalk.letGo(); turnBack(); showCursor(false); tell(); }
+  function clear() { pointers.clear(); pen = null; resting = null; held.clear(); isDrawing = isSpaceHeld = false; chalk.letGo(); turnBack(); showCursor(false); tell(); }
 
+  function forgetParked(event: PointerEvent) {
+    const [id] = pointers, first = pointers.size === 1 ? touching.get(id) : undefined;
+    if (!first?.isStill || event.pointerType !== 'touch' || event.timeStamp - first.from.timeStamp < parkedAfter) return;
+    if (Math.min(first.from.clientX, canvas.clientWidth - first.from.clientX) > edgeWide) return;
+    pointers.clear(); chalk.abandon();
+  }
   function land(event: PointerEvent) {
     const isTurned = event.pointerType === 'pen' ? event.button === eraserEnd : event.pointerType === 'mouse' && event.button === rightButton;
-    if (!isEnabled || (event.button !== 0 && !isTurned) || pointers.size >= 2) return;
+    const isPulling = event.pointerType === 'mouse' && event.button === middleButton;
+    if (isPulling) event.preventDefault();
+    if (!isEnabled || (event.button !== 0 && !isTurned && !isPulling)) return;
+    forgetParked(event);
+    if (pointers.size >= 2) return;
     if (event.pointerType === 'touch' && !allowsTouch(event)) return;
     if (event.pointerType === 'pen') { pen = event.pointerId; resting = null; if (pointers.size) { pointers.clear(); chalk.abandon(); } }
     raise(); showCursor(false);
@@ -91,24 +105,50 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
 
   const far = (from: PointerEvent, to: PointerEvent) => Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY);
   function passThrough(event: PointerEvent) { pressed = null; passing = event.pointerId; land(event); }
+  const isMidWord = (event: PointerEvent) => !!lifted && event.timeStamp - lifted.timeStamp < midWord && far(lifted, event) < letterWide;
+  const isBesideButton = ({ clientX, clientY }: PointerEvent) => [...over.children].some(button => {
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    return right > left && clientX > left - nearButton && clientX < right + nearButton && clientY > top - nearButton && clientY < bottom + nearButton;
+  });
   over.addEventListener('pointerdown', event => {
     if (event.button || pointers.size) return;
-    if (lifted && event.timeStamp - lifted.timeStamp < midWord && far(lifted, event) < letterWide) passThrough(event); else pressed = event;
+    if (isMidWord(event)) passThrough(event); else pressed = event;
   }, { signal });
-  over.addEventListener('pointermove', event => {
-    if (pressed?.pointerId !== event.pointerId || !event.buttons || far(pressed, event) < passSlack) return;
-    passThrough(pressed);
-    if (pointers.has(event.pointerId)) chalk.moved(event.pointerId, finger(event));
-  }, { signal });
-  for (const name of ['pointerup', 'pointercancel'] as const) over.addEventListener(name, () => { pressed = null; }, { signal });
+  for (const surface of [over, canvas]) {
+    surface.addEventListener('pointermove', event => {
+      if (pressed?.pointerId !== event.pointerId || !event.buttons || far(pressed, event) < passSlack) return;
+      passThrough(pressed);
+      if (pointers.has(event.pointerId)) chalk.moved(event.pointerId, finger(event));
+    }, { signal });
+    for (const name of ['pointerup', 'pointercancel'] as const) surface.addEventListener(name, () => { pressed = null; }, { signal });
+  }
+  function noteTouch(event: PointerEvent) {
+    if (event.pointerType !== 'touch') return;
+    if (!touching.size) { mostTouching = 0; touchedAt = event.timeStamp; }
+    touching.set(event.pointerId, { from: event, isStill: true });
+    mostTouching = Math.max(mostTouching, touching.size);
+  }
+  function noteLift(event: PointerEvent, isCancelled: boolean) {
+    const touch = touching.get(event.pointerId);
+    if (!touch) return;
+    if (!touch.isStill || isCancelled) mostTouching = -Infinity;
+    touching.delete(event.pointerId);
+    if (!touching.size && mostTouching > 1 && event.timeStamp - touchedAt < tapWithin) onFingersTapped(mostTouching);
+  }
+  canvas.addEventListener('pointerdown', noteTouch, { signal, capture: true });
+  canvas.addEventListener('pointermove', event => { const touch = touching.get(event.pointerId); if (touch && far(touch.from, event) > tapSlack) touch.isStill = false; }, { signal, capture: true });
+  canvas.addEventListener('pointerup', event => noteLift(event, false), { signal });
+  canvas.addEventListener('pointercancel', event => noteLift(event, true), { signal });
   over.addEventListener('click', event => {
     if (event.detail && (passing !== null || event.timeStamp - passedAt < clickLag)) { event.stopPropagation(); event.preventDefault(); }
   }, { signal, capture: true });
 
-  canvas.addEventListener('pointerdown', land, { signal });
+  canvas.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch' && !pointers.size && isBesideButton(event) && !isMidWord(event)) pressed = event; else land(event);
+  }, { signal });
   canvas.addEventListener('pointerleave', () => chalk.hover(null), { signal });
   canvas.addEventListener('pointermove', event => {
-    if (event.pointerType === 'mouse') canvas.style.cursor = cursors[pointers.size && chalk.isTravelling ? 'held' : pointers.size ? 'write' : chalk.feelAt(glassAt(event.clientX, event.clientY))];
+    if (event.pointerType === 'mouse') canvas.style.cursor = cursors[pointers.size && chalk.isTravelling ? 'held' : pointers.size ? 'write' : isSpaceHeld ? 'pull' : chalk.feelAt(glassAt(event.clientX, event.clientY))];
     if (!pointers.has(event.pointerId)) {
       if (event.pointerType !== 'touch' && isEnabled) { chalk.hover(glassAt(event.clientX, event.clientY)); tell(); }
       return;
@@ -124,26 +164,36 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     event.preventDefault();
     if (!isEnabled) return;
     const step = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 320 : 1, half = Math.max(1, canvas.clientHeight / 2);
-    if (event.ctrlKey || event.metaKey) chalk.view.zoomAt(glassAt(event.clientX, event.clientY), Math.exp(event.deltaY * step * 0.012));
+    if (event.ctrlKey || event.metaKey) chalk.view.zoomAt(glassAt(event.clientX, event.clientY), Math.min(biggestNotch, Math.max(1 / biggestNotch, Math.exp(event.deltaY * step * 0.012))));
     else chalk.view.slide((event.shiftKey ? event.deltaX || event.deltaY : event.deltaX) * step / half, event.shiftKey ? 0 : -event.deltaY * step * wheelReach / half);
   }, { signal, passive: false });
 
-  canvas.addEventListener('keydown', event => {
+  window.addEventListener('keydown', event => {
     if (!isEnabled || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target !== canvas && event.target !== document.body && (event.key === ' ' || event.key === 'Enter')) return;
     const tool = '123456'.indexOf(event.key);
     if (steers[event.key]) held.add(event.key);
+    else if (event.key === ' ' && cursor.hidden) { event.preventDefault(); if (!isSpaceHeld && !pointers.size) canvas.style.cursor = cursors.pull; isSpaceHeld = true; return; }
     else if (event.key === ' ') lower();
     else if (event.key === 'PageDown') chalk.view.rollBy(-1);
     else if (event.key === 'PageUp') chalk.view.rollBy(1);
     else if (event.key === '+' || event.key === '=') chalk.view.zoomAt([0, 0], 1 / 1.2);
     else if (event.key === '-') chalk.view.zoomAt([0, 0], 1.2);
     else if (tool >= 0 && event.key.length === 1) chalk.pick(tool);
+    else if (event.key === 'e') chalk.swapEraser();
     else return;
     event.preventDefault();
+    if (!steers[event.key] && event.key !== ' ') return;
+    if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
     canvas.classList.remove('is-pointer-focused');
     showCursor(true);
   }, { signal });
-  canvas.addEventListener('keyup', event => { held.delete(event.key); if (event.key === ' ') raise(); }, { signal });
+  window.addEventListener('keyup', event => {
+    held.delete(event.key);
+    if (event.key !== ' ') return;
+    if (isSpaceHeld) canvas.style.cursor = '';
+    isSpaceHeld = false; raise();
+  }, { signal });
   canvas.addEventListener('focus', () => { if (canvas.matches(':focus-visible') && !canvas.classList.contains('is-pointer-focused')) showCursor(true); }, { signal });
   canvas.addEventListener('blur', () => { held.clear(); raise(); showCursor(false); canvas.classList.remove('is-pointer-focused'); }, { signal });
   window.addEventListener('blur', clear, { signal });

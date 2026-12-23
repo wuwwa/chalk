@@ -114,7 +114,8 @@ async function receivedLetter(): Promise<Stroke[] | null> {
 }
 
 function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
-  const play = part<HTMLButtonElement>('play'), again = part('again'), start = async () => { play.hidden = true; again.hidden = part('keep').hidden = false; const undo = await classroom.replay(letter); if (undo) notice.offerUndo('Cleared', undo); };
+  const play = part<HTMLButtonElement>('play'), again = part('again'), start = async () => { play.classList.add('is-gone'); play.disabled = true; again.hidden = part('keep').hidden = false; const undo = await classroom.replay(letter); if (undo) notice.offerUndo('Cleared', undo); };
+  classroom.lookAt(letter);
   part('mine').hidden = play.hidden = false;
   play.addEventListener('click', () => { void start(); canvas.focus({ preventScroll: true }); });
   again.addEventListener('click', () => void start());
@@ -138,7 +139,7 @@ function bindUndo(classroom: Classroom) {
   button.addEventListener('pointerdown', event => {
     if (event.button) return;
     hasRepeated = false; clearTimeout(repeating);
-    const again = () => { if (!classroom.strokes.length) return; hasRepeated = true; undo(classroom); repeating = window.setTimeout(again, undoEvery); };
+    const again = () => { if (classroom.isAtStart) return; hasRepeated = true; undo(classroom); repeating = window.setTimeout(again, undoEvery); };
     repeating = window.setTimeout(again, undoHeldFor);
   });
   for (const ending of ['pointerup', 'pointercancel', 'contextmenu', 'blur']) window.addEventListener(ending, () => clearTimeout(repeating));
@@ -158,11 +159,11 @@ async function keep(classroom: Classroom) {
   const result = await classroom.keep();
   if (result === 'busy') return;
   if (result === 'empty') return;
-  notice.say(keepNotices[result]);
-  if (result === 'kept') askToPersist();
+  if (result !== 'kept') return notice.say(keepNotices[result]);
+  notice.close(); tell('Kept'); askToPersist();
 }
 
-const keepNotices = { kept: 'Kept', full: 'The wall is full', failed: 'Could not keep this' };
+const keepNotices = { full: 'The wall is full', failed: 'Could not keep this' };
 
 async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
@@ -170,6 +171,7 @@ async function open() {
   const classroom = openClassroom({
     canvas, cursor: part('cursor'), buttons: document.querySelector('nav')!, speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
+    onFingersTapped: fingers => { if (fingers === 2) undo(classroom); else if (fingers === 3) redo(); },
     onChoose: tool => tell(toolNames[tool]), onNotes: slots => listNotes(classroom, slots),
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
   });
@@ -180,14 +182,15 @@ async function open() {
   bindSound(speaker, isSoundOn);
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
   part('save').addEventListener('click', () => void savePicture(classroom));
+  document.querySelector('nav')!.addEventListener('click', event => { if (event.detail) canvas.focus({ preventScroll: true }); });
   bindUndo(classroom);
-  const redo = () => void classroom.redo().then(isRedone => { if (isRedone) tell('Redone'); });
+  function redo() { void classroom.redo().then(isRedone => { if (isRedone) tell('Redone'); }); }
   const shortcuts: Readonly<Record<string, () => void>> = {
     z: () => undo(classroom), 'shift z': redo, y: redo,
     s: () => void savePicture(classroom), c: () => void copyPicture(classroom),
   };
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape') return notice.close();
+    if (event.key === 'Escape') { notice.close(); return classroom.comeBack(); }
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
     const act = shortcuts[`${event.shiftKey ? 'shift ' : ''}${event.key.toLowerCase()}`];
     if (!act) return;

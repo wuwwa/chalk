@@ -1,9 +1,9 @@
 import { eraserTool, type Chalk } from './chalk/chalk';
 import { clamp, gap, layout, nearestTurn, type Pair } from './chalk/layout';
 import type { ChalkView } from './chalk/view';
-import type { Stroke, Touch } from './chalk/strokes';
+import { betweenLines, boundsOf, type Stroke, type Touch } from './chalk/strokes';
 
-const settling = 0.7, shortestPause = 0.1, usualPause = 0.45, landing = 0.07, lifting = 0.03, handling = 0.13, longest = 40, fastest = 4, mostSteps = 6, hurried = 8, instant = 40, instantRub = 5;
+const settling = 0.3, shortestPause = 0.1, usualPause = 0.45, landing = 0.07, lifting = 0.03, handling = 0.13, longest = 40, fastest = 4, mostSteps = 6, hurried = 8, instant = 40, instantRub = 5;
 const between = (from: Touch, to: Touch, share: number): Pair => [
   from.place[0] + (to.place[0] - from.place[0]) * share, from.place[1] + (to.place[1] - from.place[1]) * share,
 ];
@@ -102,14 +102,6 @@ export class Reading {
   }
 }
 
-export function boundsOf(strokes: readonly Stroke[]): [low: Pair, high: Pair] {
-  const low: Pair = [Infinity, Infinity], high: Pair = [-Infinity, -Infinity];
-  for (const { touches } of strokes) for (const { place } of touches) for (const axis of [0, 1]) {
-    low[axis] = Math.min(low[axis], place[axis]); high[axis] = Math.max(high[axis], place[axis]);
-  }
-  return [low, high];
-}
-
 const windowful = 6.4, pictureful = 7, leastPictured = 4.5;
 export function windowsOver(strokes: readonly Stroke[]): [low: Pair, high: Pair][] {
   const [[left, lowest], [right, top]] = boundsOf(strokes), bottom = Math.max(lowest, top - layout.loop), windows: [Pair, Pair][] = [];
@@ -120,12 +112,6 @@ export function windowsOver(strokes: readonly Stroke[]): [low: Pair, high: Pair]
     high = low;
   }
   return [...windows, [[left, bottom], [right, high]]];
-}
-function betweenLines(strokes: readonly Stroke[], from: number, to: number) {
-  const spans = strokes.map(stroke => boundsOf([stroke])).map(([low, high]) => [low[1], high[1]]);
-  const crossed = (level: number) => spans.filter(([low, high]) => low < level && high > level).length;
-  const levels = Array.from({ length: 26 }, (_, index) => from + (to - from) * index / 25);
-  return levels.reduce((best, level) => crossed(level) < crossed(best) ? level : best);
 }
 export function opening(strokes: readonly Stroke[]): readonly Stroke[] {
   let low = Infinity, high = -Infinity;
