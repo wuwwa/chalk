@@ -47,6 +47,13 @@ async function savePicture(classroom: Classroom) {
   setTimeout(() => URL.revokeObjectURL(address), 10_000);
 }
 
+async function copyPicture(classroom: Classroom) {
+  if (!classroom.strokes.length) return sayNothingWritten();
+  const picture = classroom.picture().then(blob => { if (!blob) throw new Error('There is no picture.'); return blob; });
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]); notice.say('Picture copied'); }
+  catch { notice.say('Could not copy the picture'); }
+}
+
 const toolNames = ['White', 'Yellow', 'Red', 'Blue', 'Smooth white', 'Eraser'];
 function tell(words: string) {
   const said = part('said');
@@ -169,10 +176,17 @@ async function open() {
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
   part('save').addEventListener('click', () => void savePicture(classroom));
   bindUndo(classroom);
+  const redo = () => void classroom.redo().then(isRedone => { if (isRedone) tell('Redone'); });
+  const shortcuts: Readonly<Record<string, () => void>> = {
+    z: () => undo(classroom), 'shift z': redo, y: redo,
+    s: () => void savePicture(classroom), c: () => void copyPicture(classroom),
+  };
   window.addEventListener('keydown', event => {
     if (event.key === 'Escape') return notice.close();
-    if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.shiftKey) return;
-    event.preventDefault(); undo(classroom);
+    if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+    const act = shortcuts[`${event.shiftKey ? 'shift ' : ''}${event.key.toLowerCase()}`];
+    if (!act) return;
+    event.preventDefault(); act();
   });
   part('wipe').addEventListener('click', () => void wipe(classroom));
   part('keep').addEventListener('click', () => void keep(classroom));

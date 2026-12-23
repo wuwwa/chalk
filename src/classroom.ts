@@ -26,6 +26,7 @@ export interface Classroom {
   replay(letter: readonly Stroke[]): Promise<(() => void) | null>;
   wipe(): Promise<boolean>;
   undo(): Promise<void>;
+  redo(): Promise<boolean>;
   keep(): Promise<KeepResult>;
   picture(): Promise<Blob | null>;
   lookAtWall(): void;
@@ -47,7 +48,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   const input = bindChalkInput(canvas, cursor, chalk, isActive => { restingFor = 0; if (isActive) returning = 0; });
   const keeper = isOwn ? new Keeper(board, chalk.log, chalk.view, onUnsaved) : null, notes = new Notes();
   const parallel = gl.getExtension('KHR_parallel_shader_compile'), programs = [...board.programs, ...stage.everyProgram];
-  let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, unwipe: (() => void) | null = null, isUndoable = false, isPictureHeld = false, whole: readonly Stroke[] | null = null, endLaying: (() => void) | null = null, letterNote = freshId(), lastSeen = 0, lastNotes = '', reading: Reading | null = null;
+  let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, unwipe: (() => void) | null = null, isUndoable = false, undone: Stroke[] = [], isPictureHeld = false, whole: readonly Stroke[] | null = null, endLaying: (() => void) | null = null, letterNote = freshId(), lastSeen = 0, lastNotes = '', reading: Reading | null = null;
   let isReady = false, isStopped = false, isMoving = false, last = 0, returning = 0, wroteAt = 0, restingFor = 0, isOddFrame = false;
 
   function prepare() {
@@ -103,6 +104,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
   function clearBoard(held = chalk.heldChalk) {
     speaker.hush();
+    undone = [];
     reading = null; speaker.isMuffled = false;
     endLaying?.(); endLaying = null; holdWhole(null);
     chalk.freshTools(held); chalk.log.clear(); board.layOut(); board.openSome(Infinity);
@@ -294,6 +296,22 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     isPictureHeld = false;
   }
 
+  function layNext(stroke: Stroke): Promise<void> {
+    const held = chalk.chosen, strokes = [...chalk.log.strokes, stroke];
+    speaker.isMuffled = true;
+    holdWhole(strokes);
+    board.beginStep();
+    return new Promise(done => {
+      endLaying = done;
+      reading = new Reading(chalk, [stroke], false, () => {
+        reading = null; speaker.isMuffled = false;
+        chalk.freshTools(); chalk.choose(held); chalk.log.fill(strokes);
+        holdWhole(null); endLaying = null; done();
+      });
+      reading.isInstant = true;
+    });
+  }
+
   function tick(now: number) {
     if (isStopped) return;
     const elapsed = last ? (now - last) / 1000 : step;
@@ -308,7 +326,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   calmer.addEventListener('change', () => chalk.calm(calmer.matches));
   new ResizeObserver(resize).observe(canvas);
   chalk.calm(calmer.matches);
-  chalk.wrote = () => { hasOwnWriting = true; onDraw(); };
+  chalk.wrote = () => { hasOwnWriting = true; undone = []; onDraw(); };
   chalk.goHome = goHome;
   chalk.slateTapped = slot => void takeDown(slot);
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
@@ -378,12 +396,27 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
         const spot = boundsOf(strokes.slice(-1)), count = strokes.length;
         if (!chalk.view.sees(...spot)) await seeAgain(spot);
         if (chalk.isBusy || chalk.log.strokes.length !== count) return;
+        const later = [...undone, strokes[count - 1]];
         if (!chalk.undo()) void rebuild(strokes.slice(0, -1));
+        undone = later;
         return;
       }
       const restore = unwipe;
       unwipe = null;
       restore?.();
+    },
+
+    async redo() {
+      await whenHome();
+      const stroke = undone.at(-1);
+      if (!stroke || !isFree()) return false;
+      input.clear(); chalk.settle();
+      const later = undone.slice(0, -1), spot = boundsOf([stroke]), count = chalk.log.strokes.length;
+      if (!chalk.view.sees(...spot)) await seeAgain(spot);
+      if (chalk.isBusy || chalk.log.strokes.length !== count) return false;
+      await layNext(stroke);
+      undone = later;
+      return true;
     },
 
     async keep() {

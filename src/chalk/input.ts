@@ -1,7 +1,7 @@
 import { eraserTool, type Chalk, type Tool } from './chalk';
 import type { Pair } from './layout';
 
-const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5;
+const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2;
 const steers: Readonly<Record<string, Pair>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 export interface ChalkInput { advance(dt: number): void; clear(): void; setEnabled(isEnabled: boolean): void; dispose(): void }
@@ -71,7 +71,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   function clear() { pointers.clear(); pen = null; resting = null; held.clear(); isDrawing = false; chalk.letGo(); turnBack(); showCursor(false); tell(); }
 
   canvas.addEventListener('pointerdown', event => {
-    const isTurned = event.pointerType === 'pen' && event.button === eraserEnd;
+    const isTurned = event.pointerType === 'pen' ? event.button === eraserEnd : event.pointerType === 'mouse' && event.button === rightButton;
     if (!isEnabled || (event.button !== 0 && !isTurned) || pointers.size >= 2) return;
     if (event.pointerType === 'touch' && !allowsTouch(event)) return;
     if (event.pointerType === 'pen') { pen = event.pointerId; resting = null; if (pointers.size) { pointers.clear(); chalk.abandon(); } }

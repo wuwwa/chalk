@@ -25,7 +25,7 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
   Strokes are stored on the loop, so a place in the room is the loop place minus `view.roll`. Painting splits at the seam.
 - Under a finger the chalk strikes just above it, so the tip stays visible. A mouse or pen writes exactly where it points.
 - A pen in use makes the page ignore a resting palm for 8 seconds, and takes back a mark the palm had begun. The pen's
-  eraser end is the eraser.
+  eraser end is the eraser, and so is a mouse's right button; the chalk comes back on release.
 - The chosen tool stays in the hand until another is picked.
 - The grain belongs to the board, so going over a line fills it in.
 - Rubbing a small spot uses the eraser's corner, so one letter can go; a wider rub lays the whole felt down.
@@ -86,6 +86,7 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
   brings the wiped board back until something new is kept or wiped.
 - Undo takes back one stroke. The tiles a stroke touches are copied first, so recent steps are exact and instant; older ones
   rebuild the board from its strokes.
+- Undone strokes can be redone until something new is written, wiped, kept or taken down.
 - A note is its strokes. The drawing on its slate is made from them, without dust or ghosts, so it reads from across the
   room; a tall note shows its first lines. Taking it down replays the strokes unseen and silent.
 - Taking a slate down keeps whatever was on the board first. Wiping a taken-down note removes it, with the same Undo.
