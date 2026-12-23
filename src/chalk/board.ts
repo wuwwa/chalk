@@ -37,7 +37,7 @@ export class ChalkBoard {
     this.live = makeSheet(gl, deep, width, height);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     this.ground = makeSheet(gl, gl.RGBA8, width, height / 2);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.live.frame);
     this.grainOfTile = deep === gl.RGBA8 ? gl.UNSIGNED_BYTE : gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.HALF_FLOAT ? gl.HALF_FLOAT : gl.FLOAT;
     this.before = makeSheet(gl, deep, scratchSide, scratchSide);

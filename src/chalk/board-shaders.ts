@@ -34,8 +34,7 @@ vec2 pixelOf(vec2 world) {
 }
 
 vec4 soilAt(uvec2 texel) {
-    int tall = textureSize(ground, 0).y, row = int(texel.y) % (2 * tall);
-    return texelFetch(ground, ivec2(int(texel.x), row < tall ? row : 2 * tall - 1 - row), 0);
+    return texelFetch(ground, ivec2(int(texel.x), int(texel.y) % textureSize(ground, 0).y), 0);
 }
 
 float armArc(vec2 p, float station) {
@@ -199,9 +198,9 @@ float h = clamp(dot(p - centre, way), 0.0, travel);
 vec2 off = p - centre - way * h;
 vec2 local = abs(vec2(dot(off, facing), dot(off, vec2(-facing.y, facing.x)))) - halves;
 float outside = max(local.x, local.y);
-float across = dot(p, vec2(-way.y, way.x));
-float fibre = noise(vec2(across * 26.0, dot(p, way) * 0.7)) * 0.55 + noise(vec2(across * 70.0, dot(p, way) * 2.0)) * 0.45;
-float touch = 1.0 - smoothstep(-0.05, 0.0, outside + 0.035 * fibre);
+float across = dot(p - centre, vec2(-way.y, way.x));
+float fibre = noise(vec2(across * 9.0 + 41.0, dot(p, way) * 0.6)) * 0.55 + noise(vec2(across * 24.0 + 7.0, dot(p, way) * 1.6)) * 0.45;
+float touch = 1.0 - smoothstep(-0.12, 0.0, outside + 0.04 * fibre);
 if (touch < 0.004) discard;
 vec2 heading = vec2(dot(way, facing), dot(way, vec2(-facing.y, facing.x)));
 heading = mix(heading, vec2(0.0001), lessThan(abs(heading), vec2(0.0001)));
@@ -211,7 +210,7 @@ float under = min(min(last.x, last.y), travel) - max(max(first.x, first.y), 0.0)
 if (under <= 0.0) discard;
 float share = under / 0.42;
 float bite = jobCorner.w;
-float keep = exp(-bite * share * touch * (0.45 + 1.1 * fibre));
+float keep = exp(-bite * share * touch * (0.75 + 0.5 * fibre));
 vec4 old = texelFetch(before, ivec2(slot), 0);
 vec4 dragged = vec4(0.0);
 float back = 0.0;

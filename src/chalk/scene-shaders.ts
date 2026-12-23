@@ -66,9 +66,11 @@ float ck_blockShade(vec3 p, vec4 centre, vec4 halves) {
     vec3 d = vec3(c * ck_toSun.x + n * ck_toSun.y, c * ck_toSun.y - n * ck_toSun.x, ck_toSun.z);
     vec3 reach = vec3(halves.xy, 0.5 * (halves.w - halves.z));
     vec3 near = (-sign(d) * reach - o) / d, far = (sign(d) * reach - o) / d;
-    float enter = max(max(near.x, near.y), near.z), leave = min(min(far.x, far.y), far.z);
-    enter = max(enter, 0.0);
-    return 1.0 - smoothstep(0.0, 0.10 + 0.16 * enter, leave - enter);
+    float enter = max(max(max(near.x, near.y), near.z), 0.0), leave = min(min(far.x, far.y), far.z);
+    vec3 slant = abs(d.yzx * d.zxy) / sqrt(d.yzx * d.yzx + d.zxy * d.zxy);
+    vec3 within = min(far.yzx - near.zxy, far.zxy - near.yzx) * slant;
+    float deep = min(min(within.x, within.y), within.z), soft = 0.012 + 0.03 * enter;
+    return 1.0 - smoothstep(-soft, soft, deep) * smoothstep(0.0, 0.06, leave);
 }
 vec3 ck_paint(vec2 p) {
     return vec3(0.112, 0.162, 0.082) * (0.86 + 0.20 * ck_noise(p * 1.3) + 0.08 * ck_noise(p * 38.0) + 0.05 * ck_noise(p * 90.0));
@@ -122,11 +124,14 @@ float brightest = max(powder.r, max(powder.g, powder.b)), vivid = 1.0 - min(powd
 float tilt = behind - ahead;
 vec3 powderLit = powder * (ck_shade * (1.45 + 0.55 * vivid) + ck_sunlight * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
 vec3 lit = mix(slateLit, powderLit, cover);
-float joint = abs(along - 5.0 - ${glsl(layout.section)} * round((along - 5.0) / ${glsl(layout.section)}));
-float fold = smoothstep(0.075 + wide, 0.065, joint), stitch = smoothstep(0.012 + wide, 0.004, abs(joint - 0.062));
+float joint = along - 5.0 - ${glsl(layout.section)} * round((along - 5.0) / ${glsl(layout.section)}) + 0.006 * (ck_noise(vec2(p.x * 2.6, 5.0)) - 0.5);
+float fold = smoothstep(0.075 + wide, 0.070, abs(joint));
+float lip = smoothstep(0.009 + wide, 0.003, abs(joint - 0.066)), foot = smoothstep(-0.125 - wide, -0.075, joint) * step(joint, 0.0);
 vec3 band = vec3(0.030, 0.029, 0.024) * (0.8 + 0.5 * fine) * (ck_shade * 1.3 + ck_sunlight * light);
-lit = mix(lit, band, 0.88 * fold);
-lit = mix(lit, band * 0.35, 0.7 * stitch);
+band *= 1.0 + 0.35 * smoothstep(-0.07, 0.07, joint) + 1.1 * lip;
+band = mix(band, powderLit * 0.85, min(1.0, 0.75 * cover + 0.16 * lip * smoothstep(0.45, 0.8, ck_noise(vec2(p.x * 9.0, 2.0)))));
+lit *= 1.0 - 0.45 * foot * (1.0 - fold);
+lit = mix(lit, band, fold);
 lit *= (1.0 - 0.72 * over * over) * mix(1.0, 0.62 + 0.38 * cos(lean), over);
 float side = max(abs(p.x) - 11.0, p.y - 5.0);
 if (side > 0.0) {

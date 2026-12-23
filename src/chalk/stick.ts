@@ -18,7 +18,7 @@ export class ChalkStick {
   length: number;
   course: Course = 'resting';
   home = 0;
-  ready: Place = [0, 0, 0];
+  ready: Place | null = null;
   pose: Pose;
   private from: Pose;
   private lean = 0;
@@ -51,7 +51,7 @@ export class ChalkStick {
   carry() { this.set('carried'); }
   release() { this.set('waiting'); }
   putAway() { if (this.course === 'waiting') this.set('homing'); }
-  holdReady() { this.set('waiting'); this.clock = 1; this.pose = { tip: this.ready, axis: layout.heldAxis }; }
+  holdReady() { this.set('waiting'); this.clock = 1; this.pose = this.ready ? { tip: this.ready, axis: layout.heldAxis } : this.rest; }
 
   snap() {
     const lost = this.length * 0.45;
@@ -83,7 +83,7 @@ export class ChalkStick {
       case 'waiting': {
         const axis = unit(add(layout.heldAxis, [0.1, 0.1, 0]));
         this.pose = this.clock < 0.4 ? moved(this.from, { tip: add(this.from.tip, [0.12, 0.02, 0.5]), axis }, smooth(0, 0.2, this.clock))
-          : moved(this.pose, { tip: this.ready, axis }, toward(4.5 * smooth(0.4, 0.9, this.clock), dt));
+          : moved(this.pose, this.ready ? { tip: this.ready, axis } : this.rest, toward(4.5 * smooth(0.4, 0.9, this.clock), dt));
         return false;
       }
       case 'homing': {

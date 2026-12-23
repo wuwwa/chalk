@@ -134,13 +134,13 @@ function swing([fromX, fromY]: Pair, [toX, toY]: Pair, bow: number, pace: number
 }
 
 function sweepOf([left, bottom]: Pair, [right, top]: Pair): Stroke {
-  const rows = Math.max(1, Math.ceil((top - bottom) / rowGap)) + 1, gap = (top - bottom) / Math.max(1, rows - 1), pace = Math.max(sweepPace, (right - left) * rows / longestSweep);
+  const rows = Math.max(1, Math.ceil((top - bottom) / rowGap)) + 1, gap = (top - bottom) / Math.max(1, rows - 1), bowed = clamp((right - left) / 8, 1, 2), pace = Math.max(sweepPace, (right - left) * rows / longestSweep);
   const within = ([x, y]: Pair): Pair => [clamp(x, left, right), clamp(y, bottom, top)];
   const touches: Touch[] = [];
   let at: Pair = [left, top];
   for (let row = 0; row < rows; row++) {
     const level = top - row * gap, sag = 0.12 + 0.1 * Math.sin(row * 2.4 + left), end: Pair = [row % 2 ? left : right, level - sag];
-    touches.push(...swing(at, end, 0.2 + 0.1 * Math.sin(row * 1.7), pace));
+    touches.push(...swing(at, end, (0.2 + 0.1 * Math.sin(row * 1.7)) * bowed, pace));
     at = [end[0], level - gap];
     touches.push({ place: at, press: 0.5, after: (gap - sag) / pace });
   }

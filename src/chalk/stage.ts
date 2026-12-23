@@ -329,7 +329,10 @@ export class ChalkStage {
     if (!poses.length) return;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     const shadows = this.light(this.hanging.shadow, scene);
-    for (const { place: [x, y, z], grow, cover } of poses) if (z < 0.05) this.draw(shadows, this.slateMeshes.shadow, { origin: [x + 0.10, y - 0.10, layout.wallDepth + 0.01], grow: [grow, grow, 1] }, [0, 0, 0, cover]);
+    for (const { place: [x, y, z], grow, cover } of poses) for (const [isOnBoard, depth] of [[0, layout.wallDepth], [1, 0]] as const) {
+      const lift = z - depth;
+      if (lift > 0) this.draw(shadows, this.slateMeshes.shadow, { origin: [x + 2.2 * lift, y - 0.05 - 0.3 * lift, depth + 0.01], grow: [grow, grow, 1] }, [isOnBoard, lift, 0, cover]);
+    }
     gl.depthMask(true);
     gl.enable(gl.CULL_FACE);
     const slates = this.light(this.hanging.slate, scene).sheet('prints', 0, this.prints);

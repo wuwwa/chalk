@@ -119,7 +119,7 @@ if (abs(n.x) > 0.5) {
 } else {
     float broad = ck_noise(p.xy * vec2(0.33, 0.45) + 9.0);
     float mottled = ck_noise(p.xy * vec2(2.1, 1.7));
-    float fine = ck_noise(p.xy * vec2(34.0, 9.0));
+    float fine = ck_noise(p.xy * vec2(9.0, 5.0)) * 0.6 + ck_noise(p.xy * vec2(23.0, 14.0)) * 0.4;
     float gloss = 1.0 - smoothstep(2.72, 2.76, p.y);
     float line = ck_band(p.y, 2.74, 2.90, 0.012);
     vec3 green = vec3(0.168, 0.178, 0.112) * 0.50 * (0.84 + 0.20 * broad + 0.14 * mottled + 0.09 * fine);
@@ -132,7 +132,7 @@ if (abs(n.x) > 0.5) {
     float run = ck_noise(vec2(p.x * 11.0, 3.0 + p.y * 0.15));
     float drip = smoothstep(0.70, 0.96, run) * exp(-max(below, 0.0) * (0.9 - 0.5 * run)) * step(0.0, below) * span;
     float powder = exp(-max(below, 0.0) * 1.7) * step(0.0, below) * span * (0.15 + 1.5 * mottled * fine);
-    green = mix(green, vec3(0.52, 0.50, 0.42), 0.17 * drip + 0.17 * powder);
+    green = mix(green, vec3(0.52, 0.50, 0.42), 0.17 * drip + 0.10 * powder);
     vec3 paint = mix(cream, green, gloss);
     paint = mix(paint, vec3(0.085, 0.066, 0.040), line * 0.85);
     float under = 1.0 - 0.58 * exp(-max(below, 0.0) * 1.9) * step(0.0, below) * smoothstep(11.9, 11.0, abs(p.x));

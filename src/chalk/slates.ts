@@ -88,7 +88,8 @@ vec2 with = isUpright ? inside : inside.yx;
 float grain = ck_noise(vec2(with.x * 34.0, with.y * 2.0) + tint.x) * 0.6 + ck_noise(vec2(with.x * 95.0, with.y * 6.0)) * 0.4;
 vec3 wood = mix(vec3(0.19, 0.095, 0.042), vec3(0.36, 0.205, 0.10), grain);
 vec3 lit = wood * (ck_shade * (1.0 + 0.5 * n.y) + ck_sunlight * light);
-if (front > 0.5 && edge > ${decimal(slate.border)}) {
+float soft = fwidth(edge), stoneward = smoothstep(${decimal(slate.border)} - soft, ${decimal(slate.border)} + soft, edge) * step(0.5, front);
+if (stoneward > 0.0) {
     vec2 face = (inside - ${decimal(slate.border)}) / (size - 2.0 * ${decimal(slate.border)});
     vec2 cell = vec2(mod(tint.x, ${decimal(slate.columns)}), floor(tint.x / ${decimal(slate.columns)}));
     vec2 grid = vec2(${decimal(slate.columns)}, ${decimal(slate.rows)}), hem = 1.5 / vec2(${decimal(slate.printWidth)}, ${decimal(slate.printHeight)});
@@ -96,12 +97,14 @@ if (front > 0.5 && edge > ${decimal(slate.border)}) {
     float cover = saturate(chalk.a * 1.25);
     vec3 stone = vec3(0.050, 0.054, 0.040) * (0.8 + 0.4 * ck_noise(inside * 3.0 + tint.x));
     vec3 powder = chalk.rgb / max(chalk.a, 0.001);
-    lit = mix(stone * (ck_shade + ck_sunlight * light), powder * (ck_shade * 1.9 + ck_sunlight * light * 0.85), cover);
-    lit *= 0.6 + 0.4 * smoothstep(0.0, 0.07, edge - ${decimal(slate.border)});
+    vec3 written = mix(stone * (ck_shade + ck_sunlight * light), powder * (ck_shade * 1.9 + ck_sunlight * light * 0.85), cover);
+    written *= 0.6 + 0.4 * smoothstep(0.0, 0.07, edge - ${decimal(slate.border)});
+    lit = mix(lit, written, stoneward);
 }
 painted = vec4(ck_finish(lit, lens), 1.0) * tint.w;`);
 
 export const shadowBrush = brush(sun, `${place}
 vec2 size = vec2(${decimal(slate.width)}, ${decimal(slate.height)}) * 0.5, off = abs(skinPlace) * (size + 0.45) - size;
 float outside = length(max(off, 0.0)) + min(max(off.x, off.y), 0.0);
-painted = vec4(vec3(0.0), tint.w * 0.42 * smoothstep(0.42, -0.10, outside));`);
+float hidden = tint.x > 0.5 ? step(abs(p.x), ${decimal(layout.boardWidth / 2)}) * step(${decimal(layout.ledgeTop)}, p.y) * step(p.y, ${decimal(layout.boardTop)}) : 1.0;
+painted = vec4(vec3(0.0), hidden * tint.w * 0.42 / (1.0 + 1.1 * tint.y) * smoothstep(0.42, -0.10 - 0.5 * tint.y, outside));`);

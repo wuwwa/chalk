@@ -29,15 +29,15 @@ export function roundedBox(half: Place, round: number, steps: number): Shape {
       const [wide, tall] = axis === 0 ? [2, 1] : axis === 1 ? [0, 2] : [0, 1];
       shape.skins.push(place[wide] / half[wide] / 2 + 0.5, place[tall] / half[tall] / 2 + 0.5);
     }
-    stitch(shape, base, rows.length, rows.length);
+    stitch(shape, base, rows.length, rows.length, facing < 0);
   }
   return shape;
 }
 
-function stitch(shape: Shape, base: number, rows: number, columns: number) {
+function stitch(shape: Shape, base: number, rows: number, columns: number, isTurned = false) {
   for (let row = 0; row < rows - 1; row++) for (let column = 0; column < columns - 1; column++) {
     const a = base + row * columns + column, b = a + 1, c = a + columns, d = c + 1;
-    shape.corners.push(a, b, c, b, d, c);
+    shape.corners.push(...(isTurned ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
   }
 }
 

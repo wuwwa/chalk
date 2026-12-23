@@ -16,7 +16,7 @@ import { holdBoard } from './turn-taking';
 import type { Speaker } from './speaker';
 
 const slowest = 1 / 30, step = 1 / 60, sharpest = 2, plainRatio = 1, settledAfter = 6, reopenGap = 30_000, reopenedKey = 'chalk-reopened';
-const wallTime = 2, faintWipe = 0.35, layingBudget = 12;
+const wallTime = 2, faintWipe = 0.35, layingBudget = 12, shortScreen = 520;
 
 const freshId = () => `${Date.now()}-${Math.random()}`;
 
@@ -107,7 +107,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
   function stopReturning() { returning = 0; chalk.isVisiting = false; }
   function visitWall() {
-    chalk.view.showWall(stage.slates.reach);
+    chalk.view.showWall(stage.slates.reach, canvas.clientHeight < shortScreen);
     returning = wallTime; chalk.isVisiting = true;
   }
 
@@ -246,7 +246,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   async function seeAgain(spot: [Pair, Pair]) {
     isMoving = true;
     chalk.view.reveal(...spot);
-    while (chalk.view.isTurning && !chalk.view.sees(...spot) && !isStopped) await new Promise(requestAnimationFrame);
+    while (chalk.view.isTurning && !isStopped) await new Promise(requestAnimationFrame);
     isMoving = false;
   }
 
@@ -350,7 +350,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       try {
         const result = await hangBoard();
         if (result === 'kept') visitWall();
-        if (result === 'empty') { if (chalk.view.isWide) chalk.view.showBoard(); else chalk.view.showWall(stage.slates.reach); }
+        if (result === 'empty') { if (chalk.view.isWide) chalk.view.showBoard(); else chalk.view.showWall(stage.slates.reach, canvas.clientHeight < shortScreen); }
         return result;
       } finally { isMoving = false; input.setEnabled(true); }
     },

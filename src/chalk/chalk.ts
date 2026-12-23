@@ -17,7 +17,7 @@ interface Hand { tool: Tool; path: Pair[]; glass: Pair; line: ChalkLine | null; 
 interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean }
 
 export const eraserTool: Tool = chalks.length;
-const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, tapReach = 0.05, tapTime = 0.2, wideFrom = 13;
+const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, wideFrom = 13;
 const rollers = [layout.boardTop - layout.roller, layout.ledgeTop];
 
 export class Chalk {
@@ -261,9 +261,10 @@ export class Chalk {
   }
 
   private readyTools() {
-    const { view } = this, lift = 0.55 * clamp(view.scale, 0.6, 3), place: Place = [...view.spot([Math.min(view.aspect * 0.56, 0.5), -0.36], lift), lift];
-    this.sticks.forEach(stick => { stick.ready = place; });
-    this.eraser.ready = [place[0] + 0.1 * view.scale, place[1], place[2]];
+    const { view } = this, lift = 0.55 * clamp(view.scale, 0.6, 3), [x, y] = view.spot([Math.min(view.aspect * 0.56, 0.5), -0.36], lift);
+    const above = (clearance: number, aside = 0): Place | null => view.height > wideFrom ? null : [x + aside, Math.max(y, layout.ledgeTop + clearance), lift];
+    this.sticks.forEach(stick => { stick.ready = above(readyClearance + stick.length * Math.max(0, -layout.heldAxis[1])); });
+    this.eraser.ready = above(readyClearance + layout.eraserHalf[0], 0.1 * view.scale);
   }
 
   isOnLedge(glass: Pair) { return this.view.spot(glass)[1] < layout.ledgeTop || this.toolAt(glass) !== null; }
@@ -516,7 +517,7 @@ export class Chalk {
       if (!hand.isGuided) board.beginStep();
       this.log.begin(hand.tool, this.onLoop(goal), 0.5);
       const shed = eraser.beat(), place: Pair = [eraser.centre[0], eraser.centre[1]];
-      voice.feltLanded(shed); if (!this.force.script) board.printFelt([...eraser.contact], eraser.turn, eraser.halves, shed); dust.beat(place, eraser.turn, shed); stage.knock(0.25 + 0.5 * shed);
+      voice.feltLanded(shed); if (!this.force.script) board.printFelt([...eraser.contact], eraser.turn, eraser.halves, shed); dust.beat(place, eraser.turn, this.force.script ? shed : shed * 0.4); stage.knock(0.25 + 0.5 * shed);
     }
     if (wasWiping) {
       const { contact, halves } = eraser, sharpness = layout.eraserHalf[0] / halves[0], lift: Pair = [contact[0] - goal[0], contact[1] - goal[1]], raised = ([x, y]: Pair): Pair => [x + lift[0], y + lift[1]];
