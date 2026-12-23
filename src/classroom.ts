@@ -57,7 +57,8 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     if (found.board && keeper) bringBack(found.board, keeper);
     found = null;
     isReady = true;
-    resize(); chalk.update(step); chalk.show(step);
+    resize(); board.warm(); stage.warm(); speaker.prepare();
+    chalk.update(step); chalk.show(step);
     onOpen();
   }
 

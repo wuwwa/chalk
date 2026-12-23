@@ -48,6 +48,8 @@ void main() {
 const develop = brush('uniform sampler2D photo;', `vec3 lit = texelFetch(photo, ivec2(gl_FragCoord.xy), 0).rgb;
 painted = vec4(mix(lit * 12.92, 1.055 * pow(max(lit, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, lit)), 1.0);`);
 
+const mistOver = brush('uniform sampler2D mist; uniform vec2 whole;', 'painted = texture(mist, gl_FragCoord.xy / whole);');
+
 const solids = { ...roomBrushes, board: sceneBrushes.board, ledge: sceneBrushes.ledge, stick: sceneBrushes.stick, eraser: sceneBrushes.eraser };
 type Solid = keyof typeof solids;
 interface Mesh { form: WebGLVertexArrayObject; count: number; buffers: WebGLBuffer[] }
@@ -99,6 +101,7 @@ export class ChalkStage {
   private readonly air: { grain: Program; puff: Program };
   private readonly baking: { planks: Program; shadows: Program };
   private readonly developing: Program;
+  private readonly misting: Program;
   private readonly hanging: { slate: Program; shadow: Program };
   private readonly slateMeshes: { slate: Mesh; shadow: Mesh };
   private readonly prints: WebGLTexture;
@@ -110,7 +113,7 @@ export class ChalkStage {
   private readonly planks: Sheet;
   private readonly shadows: Sheet;
   private readonly blank: WebGLVertexArrayObject;
-  private film: { frame: WebGLFramebuffer; colour: WebGLRenderbuffer; depth: WebGLRenderbuffer; photo: Sheet } | null = null;
+  private film: { frame: WebGLFramebuffer; colour: WebGLRenderbuffer; depth: WebGLRenderbuffer; photo: Sheet; mist: Sheet; mistDepth: WebGLRenderbuffer } | null = null;
   private width = 1;
   private height = 1;
   private kick: Pair = [0, 0];
@@ -122,6 +125,7 @@ export class ChalkStage {
     this.air = { grain: new Program(gl, airVertex, sceneBrushes.grain), puff: new Program(gl, airVertex, sceneBrushes.puff) };
     this.baking = { planks: new Program(gl, wholeSheet, roomBakes.planks), shadows: new Program(gl, wholeSheet, roomBakes.shadows) };
     this.developing = new Program(gl, wholeSheet, develop);
+    this.misting = new Program(gl, wholeSheet, mistOver);
     this.hanging = { slate: new Program(gl, solidVertex, slateBrush), shadow: new Program(gl, solidVertex, shadowBrush) };
     const wide = slate.width / 2 + 0.45, tall = slate.height / 2 + 0.45;
     this.slateMeshes = {
@@ -157,7 +161,7 @@ export class ChalkStage {
     this.blank = gl.createVertexArray();
   }
 
-  get everyProgram() { return [...Object.values(this.programs), ...Object.values(this.air), ...Object.values(this.baking), this.developing, ...Object.values(this.hanging)]; }
+  get everyProgram() { return [...Object.values(this.programs), ...Object.values(this.air), ...Object.values(this.baking), this.developing, this.misting, ...Object.values(this.hanging)]; }
 
   bakeRoom() {
     const { gl } = this;
@@ -185,7 +189,26 @@ export class ChalkStage {
       gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, width, height);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, slot, gl.RENDERBUFFER, buffer);
     }
-    this.film = { frame, colour, depth, photo: makeSheet(gl, gl.SRGB8_ALPHA8, width, height) };
+    const mist = makeSheet(gl, gl.SRGB8_ALPHA8, Math.ceil(width / 2), Math.ceil(height / 2)), mistDepth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, mistDepth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, mist.width, mist.height);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, mistDepth);
+    this.film = { frame, colour, depth, photo: makeSheet(gl, gl.SRGB8_ALPHA8, width, height), mist, mistDepth };
+  }
+
+  warm() {
+    const { gl, film, air, hanging, misting } = this;
+    if (!film) return;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.enable(gl.DEPTH_TEST); gl.depthMask(false);
+    for (const [frame, program, form] of [
+      [film.mist.frame, air.puff, this.puffs.mesh.form], [film.frame, air.grain, this.grains.mesh.form], [film.frame, misting, this.blank],
+      [film.frame, hanging.shadow, this.slateMeshes.shadow.form], [film.frame, hanging.slate, this.slateMeshes.slate.form],
+    ] as const) {
+      program.use();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.viewport(0, 0, 1, 1); gl.bindVertexArray(form);
+      if (program === misting) gl.drawArrays(gl.TRIANGLES, 0, 3); else gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_SHORT, 0);
+    }
+    gl.depthMask(true); gl.disable(gl.BLEND);
   }
 
   showPrint(slot: number, print: Uint8Array) {
@@ -209,16 +232,20 @@ export class ChalkStage {
     this.slates.update(scene.dt);
     this.lamps.forEach(each => each.update(Math.min(scene.dt, 1 / 30)));
     this.gather(scene.dust, scene.time);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, film.frame); gl.viewport(0, 0, this.width, this.height);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+    if (this.puffs.mesh.count) this.drawMist(scene, film);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, film.frame); gl.viewport(0, 0, this.width, this.height);
     gl.clearColor(0.006, 0.006, 0.005, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.drawTools(scene);
+    this.drawBoard(scene);
     this.drawRoom(scene);
     this.drawSlates(scene);
-    this.drawAir(scene);
+    if (this.puffs.mesh.count) this.layMist(film);
+    if (this.grains.mesh.count) this.drawQuads(this.air.grain, this.grains, scene);
     gl.bindVertexArray(this.blank);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, film.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, film.photo.frame);
     gl.blitFramebuffer(0, 0, this.width, this.height, 0, 0, this.width, this.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST);
     this.developing.use().sheet('photo', 0, film.photo.texture);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -239,7 +266,7 @@ export class ChalkStage {
   private dropFilm() {
     const { gl, film } = this;
     if (!film) return;
-    gl.deleteFramebuffer(film.frame); gl.deleteRenderbuffer(film.colour); gl.deleteRenderbuffer(film.depth); dropSheet(gl, film.photo);
+    gl.deleteFramebuffer(film.frame); gl.deleteRenderbuffer(film.colour); gl.deleteRenderbuffer(film.depth); dropSheet(gl, film.photo); dropSheet(gl, film.mist); gl.deleteRenderbuffer(film.mistDepth);
     this.film = null;
   }
 
@@ -291,7 +318,7 @@ export class ChalkStage {
   }
 
   private drawTools(scene: Scene) {
-    const { ledge, eraser, stick, board } = this.programs, { meshes } = this, { ledgeTop, ledgeHeight, ledgeDepth } = layout;
+    const { ledge, eraser, stick } = this.programs, { meshes } = this, { ledgeTop, ledgeHeight, ledgeDepth } = layout;
     const sticks = this.light(stick, scene);
     scene.sticks.forEach(({ pose, length, make }, index) => {
       sticks.one('silk', make.silk);
@@ -306,7 +333,10 @@ export class ChalkStage {
     this.drawEraser(wipes, meshes.felt, centre, turn, 0.11, 1);
     this.drawEraser(wipes, meshes.block, centre, turn, 0.30, 0);
     this.draw(this.light(ledge, scene), meshes.ledge, { origin: [0, ledgeTop - ledgeHeight / 2, ledgeDepth / 2] });
-    this.draw(this.light(board, scene).sheet('live', 0, this.board.live.texture).sheet('ground', 1, this.board.ground.texture).one('roll', wrapped(scene.view.roll, layout.loop)), meshes.panel);
+  }
+
+  private drawBoard(scene: Scene) {
+    this.draw(this.light(this.programs.board, scene).sheet('live', 0, this.board.live.texture).sheet('ground', 1, this.board.ground.texture).one('roll', wrapped(scene.view.roll, layout.loop)), this.meshes.panel);
   }
 
   private drawEraser(program: Program, mesh: Mesh, centre: Place, turn: Turn, out: number, felt: number) {
@@ -340,15 +370,30 @@ export class ChalkStage {
     gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
   }
 
-  private drawAir(scene: Scene) {
+  private drawMist(scene: Scene, { mist }: { mist: Sheet }) {
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, mist.frame); gl.viewport(0, 0, mist.width, mist.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.colorMask(false, false, false, false);
+    this.drawTools(scene);
+    gl.colorMask(true, true, true, true);
+    this.drawQuads(this.air.puff, this.puffs, scene);
+  }
+
+  private drawQuads(program: Program, { mesh }: Quads, scene: Scene) {
     const { gl } = this;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-    for (const [program, { mesh }] of [[this.air.puff, this.puffs], [this.air.grain, this.grains]] as const) {
-      if (!mesh.count) continue;
-      this.light(program, scene);
-      gl.bindVertexArray(mesh.form); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-    }
+    this.light(program, scene);
+    gl.bindVertexArray(mesh.form); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
     gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+
+  private layMist({ mist }: { mist: Sheet }) {
+    const { gl } = this;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
+    this.misting.use().sheet('mist', 0, mist.texture).two('whole', this.width, this.height);
+    gl.bindVertexArray(this.blank); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   }
 
   private gather(dust: Airborne, time: number) {

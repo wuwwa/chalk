@@ -27,7 +27,9 @@ export class Trace {
 
   pack(): Uint8Array<ArrayBuffer> {
     this.lifted();
-    return Uint8Array.from([...this.coat, ...this.film], share => Math.round(clamp(share, 0, 1) * 255));
+    const { coat, film } = this, bytes = new Uint8Array(coat.length + film.length);
+    for (let index = 0; index < coat.length; index++) { bytes[index] = Math.round(clamp(coat[index], 0, 1) * 255); bytes[coat.length + index] = Math.round(clamp(film[index], 0, 1) * 255); }
+    return bytes;
   }
   unpack(bytes: Uint8Array) {
     if (bytes.length !== this.coat.length * 2) return;

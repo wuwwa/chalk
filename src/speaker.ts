@@ -32,12 +32,15 @@ export class Speaker {
 
   private wake() {
     if (!this.isEnabled) return;
-    if (!this.context) {
-      allowPlaybackOnSilent();
-      this.context = new AudioContext({ latencyHint: 'interactive' });
-      void this.build(this.context).catch(error => { console.error(error); this.startAfresh(); });
-    }
-    if (this.context.state !== 'running') void this.context.resume().catch(() => {});
+    allowPlaybackOnSilent();
+    this.prepare();
+    if (this.context && this.context.state !== 'running') void this.context.resume().catch(() => {});
+  }
+
+  prepare() {
+    if (this.context || !this.isEnabled) return;
+    this.context = new AudioContext({ latencyHint: 'interactive' });
+    void this.build(this.context).catch(error => { console.error(error); this.startAfresh(); });
   }
 
   private startAfresh() { void this.context?.close().catch(() => {}); this.context = this.gain = this.node = null; }

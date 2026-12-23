@@ -55,7 +55,10 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 ## Speed
 
 Drawing resolution starts at up to twice the screen's points and eases down after a run of slow frames.
-Touch devices use smaller textures. After 6 idle seconds the room is drawn at 30 frames a second, and a hidden page rests.
+It tries two steps before
+deciding resolution is not the cause, and tries sharper again after longer and longer calm spells. Touch devices use
+smaller textures. Dust clouds are drawn at half size and laid over the scene, since they are most of the cost of a dusty
+frame. Shaders and the audio are readied while the board opens, so the first stroke and first Keep do not hitch. After 6 idle seconds the room is drawn at 30 frames a second, and a hidden page rests.
 With reduced motion nothing sways, wipes and slates are instant, and an idle room is not drawn at all.
 
 ## Never lose writing

@@ -75,6 +75,10 @@ export class ChalkBoard {
     ];
   }
 
+  warm() {
+    for (const name of ['drawChalk', 'strikeChalk', 'printFelt'] as const) this.run(name, {}, { x: 0, y: 0, width: 1, height: 1 }, { target: this.pool, keepsOld: false });
+  }
+
   beginStep() {
     this.trace.lifted();
     this.history.begin(this.trace.copy());

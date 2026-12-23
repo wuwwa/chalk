@@ -4,7 +4,7 @@ import { add, after, around, between, blend, swung, times, unit, type Turn } fro
 export interface Pose { tip: Place; axis: Place }
 type Course = 'resting' | 'striking' | 'drawing' | 'carried' | 'waiting' | 'homing';
 
-const strikeTime = 0.034, pickedUpClock = 0.55, homeTime = 0.42, shortest = 0.24, wearPerUnit = 0.0032;
+const strikeTime = 0.033, pickedUpClock = 0.55, homeTime = 0.42, shortest = 0.24, wearPerUnit = 0.0032;
 const yaws = [0.05, -0.09, 0.12, -0.04, 0.015], depths = [0.03, -0.02, -0.06, 0.05, 0];
 
 function moved(from: Pose, to: Pose, t: number, lift = 0): Pose {
