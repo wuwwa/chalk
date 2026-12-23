@@ -1,0 +1,114 @@
+import { chalks, clamp, layout, smooth, toward, type ChalkMake, type Pair, type Place } from './layout';
+import { add, after, around, between, blend, swung, times, unit, type Turn } from './vectors';
+
+export interface Pose { tip: Place; axis: Place }
+type Course = 'resting' | 'striking' | 'drawing' | 'carried' | 'waiting' | 'homing';
+
+const strikeTime = 0.034, homeTime = 0.42, shortest = 0.24, wearPerUnit = 0.0032;
+const yaws = [0.05, -0.09, 0.12, -0.04, 0.015], depths = [0.03, -0.02, -0.06, 0.05, 0];
+
+function moved(from: Pose, to: Pose, t: number, lift = 0): Pose {
+  const tip = blend(from.tip, to.tip, t);
+  tip[2] += lift * 4 * t * (1 - t);
+  return { tip, axis: swung(from.axis, to.axis, t) };
+}
+
+export class ChalkStick {
+  readonly make: ChalkMake;
+  length: number;
+  course: Course = 'resting';
+  home = 0;
+  ready: Place = [0, 0, 0];
+  pose: Pose;
+  private from: Pose;
+  private lean = 0;
+  private clock = 0;
+  private lag: Pair = [0, 0];
+
+  constructor(readonly index: number) {
+    this.make = chalks[index];
+    this.length = this.make.length;
+    this.pose = this.from = this.rest;
+  }
+
+  private get rest(): Pose {
+    const { make, index } = this;
+    return { tip: [this.home + make.start, layout.ledgeTop + make.radius, layout.restDepth + depths[index]], axis: unit([1, 0, yaws[index]]) };
+  }
+  get butt() { return add(this.pose.tip, times(this.pose.axis, this.length)); }
+  get isFree() { return this.course === 'resting' || this.course === 'waiting' || this.course === 'homing'; }
+  get isStub() { return this.length < 0.27; }
+
+  private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }
+  strike() { this.set('striking'); }
+  carry() { this.set('carried'); }
+  release() { this.set('waiting'); }
+  putAway() { if (this.course === 'waiting') this.set('homing'); }
+  holdReady() { this.set('waiting'); this.clock = 1; this.pose = { tip: this.ready, axis: layout.heldAxis }; }
+
+  snap() {
+    const lost = this.length * 0.45;
+    this.length = Math.max(shortest, this.length - lost);
+    return lost;
+  }
+  wear(distance: number) { this.length = Math.max(shortest, this.length - wearPerUnit * distance * (0.3 + 0.7 * this.make.grit)); }
+
+  update(dt: number, target: Pair = [0, 0], shift: Pair = [0, 0], side = 0): boolean {
+    this.clock += dt;
+    for (const axis of [0, 1]) {
+      const pull = dt > 0 ? clamp(shift[axis] / dt * 0.012, -0.2, 0.2) : 0;
+      this.lag[axis] += (pull - this.lag[axis]) * toward(14, dt);
+    }
+    this.lean += (side - this.lean) * toward(16, dt);
+    const [x, y, z] = blend(layout.heldAxis, layout.sideAxis, this.lean);
+    const held: Pose = { tip: [...target, 0], axis: unit([x - this.lag[0], y - this.lag[1], z]) };
+    switch (this.course) {
+      case 'resting': this.pose = this.rest; return false;
+      case 'striking': {
+        const t = Math.min(1, this.clock / strikeTime);
+        this.pose = moved(this.from, held, t * t, 0.12);
+        if (t < 1) return false;
+        this.course = 'drawing';
+        return true;
+      }
+      case 'drawing': this.pose = held; return false;
+      case 'carried': this.pose = moved(this.pose, { tip: [...target, 0.42], axis: held.axis }, toward(26, dt)); return false;
+      case 'waiting': {
+        const axis = unit(add(layout.heldAxis, [0.1, 0.1, 0]));
+        this.pose = this.clock < 0.4 ? moved(this.from, { tip: add(this.from.tip, [0.12, 0.02, 0.5]), axis }, smooth(0, 0.2, this.clock))
+          : moved(this.pose, { tip: this.ready, axis }, toward(4.5 * smooth(0.4, 0.9, this.clock), dt));
+        return false;
+      }
+      case 'homing': {
+        const t = Math.min(1, this.clock / homeTime);
+        this.pose = moved(this.from, this.rest, smooth(0, 1, t), 0.45);
+        if (t < 1) return false;
+        if (this.isStub) this.length = this.make.length;
+        this.set('resting');
+        return true;
+      }
+    }
+  }
+}
+
+const tumble = unit([0.3, 0.5, 1]);
+
+export class ChalkPiece {
+  turn: Turn;
+  hasLanded = false;
+  constructor(readonly index: number, readonly length: number, public place: Place, axis: Place, private speed: Place, private spin: number) {
+    this.turn = between([0, 0, 1], axis);
+  }
+  get isGone() { return this.place[1] < layout.floorHeight; }
+  update(dt: number) {
+    this.hasLanded = false;
+    this.speed[1] -= 13 * dt;
+    this.place = add(this.place, times(this.speed, dt));
+    this.turn = after(around(tumble, this.spin * dt), this.turn);
+    const floor = layout.ledgeTop + layout.chalkRadius, [, y, z] = this.place;
+    if (y >= floor || y <= floor - 0.4 || z >= layout.ledgeDepth || this.speed[1] >= 0) return;
+    this.place[1] = floor;
+    this.speed = [this.speed[0] * 0.7, -this.speed[1] * 0.32, this.speed[2] + 1.1];
+    this.spin *= -0.6; this.hasLanded = true;
+  }
+}

@@ -1,0 +1,23 @@
+:root { color-scheme: dark; --ink: #f1ecdc; --slate: #14150f; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--slate); color: var(--ink); font: 500 16px/1.4 ui-rounded, system-ui, sans-serif; }
+#room { position: fixed; inset: 0; overflow: hidden; }
+#board { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease; cursor: crosshair; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#board.is-open { opacity: 1; }
+#cursor { position: absolute; width: 30px; height: 30px; transform: translate(-50%, -50%); border: 1.5px solid var(--ink); border-radius: 50%; pointer-events: none; }
+#cursor::after { content: ''; position: absolute; inset: 11px; border-radius: 50%; background: var(--ink); }
+#cursor.is-active { width: 42px; height: 42px; border-style: dashed; }
+#cursor.is-active::after { inset: 17px; }
+nav { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 4px; }
+nav button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #14150f73; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+nav button:active { background: #14150fcc; }
+nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mute, [aria-pressed='false'] .waves { display: none; }
+[aria-pressed='false'] .mute { display: inline; }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) { nav button:hover { background: #14150fb3; } }
+#trouble { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; background: var(--slate); text-align: center; }
+#trouble button { padding: 10px 20px; border: 1.5px solid; border-radius: 99px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) { #board { transition: none; } }

@@ -1,0 +1,77 @@
+import { layout, smooth, toward, type Four, type Pair, type Place } from './layout';
+import { add, after, around, blend } from './vectors';
+
+type Course = 'resting' | 'landing' | 'wiping' | 'carried' | 'waiting' | 'homing';
+interface Pose { centre: Place; turn: number; stand: number }
+
+const landTime = 0.05, homeTime = 0.46, usualTurn = 1.32, fullAfter = 15;
+
+function moved(a: Pose, b: Pose, t: number, lift = 0): Pose {
+  const centre = blend(a.centre, b.centre, t);
+  centre[2] += lift * 4 * t * (1 - t);
+  return { centre, turn: a.turn + (b.turn - a.turn) * t, stand: a.stand + (b.stand - a.stand) * t };
+}
+
+export class ChalkEraser {
+  course: Course = 'resting';
+  home = 0;
+  ready: Place = [0, 0, 0];
+  load = 0.5;
+  private pose = this.rest;
+  private from = this.pose;
+  private clock = 0;
+  private heldTurn = usualTurn;
+
+  private get rest(): Pose { return { centre: add(layout.eraserRest, [this.home, 0, 0]), turn: 0, stand: 0 }; }
+  get centre() { return this.pose.centre; }
+  get turn() { return this.pose.turn; }
+  get isFree() { return this.course === 'resting' || this.course === 'waiting' || this.course === 'homing'; }
+  get orientation() { return after(around([0, 0, 1], this.pose.turn), around([1, 0, 0], -Math.PI / 2 * (1 - this.pose.stand))); }
+  get shadow(): { place: Four; halves: Four } {
+    const { stand: s, centre: [x, y, z], turn } = this.pose, [wide, tall] = layout.eraserHalf, thick = layout.eraserThickness;
+    const low = z - tall * (1 - s), deep = tall * (1 - s) + thick * s;
+    return { place: [x, y + thick / 2 * (1 - s), 0, turn], halves: [wide, thick / 2 * (1 - s) + tall * s, low, low + deep + tall * (1 - s)] };
+  }
+
+  private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }
+  fill(distance: number) { this.load += (1 - this.load) * (1 - Math.exp(-distance / fullAfter)); }
+  beat() { const shed = this.load * 0.42; this.load -= shed; return shed / 0.42; }
+  land() { this.set('landing'); }
+  carry() { this.set('carried'); }
+  release() { this.set('waiting'); }
+  putAway() { if (this.course === 'waiting') this.set('homing'); }
+
+  update(dt: number, target: Pair = [0, 0], shift: Pair = [0, 0]): boolean {
+    this.clock += dt;
+    const { turn } = this.pose, [wide, tall] = layout.eraserHalf, travel = Math.hypot(...shift);
+    const y = Math.max(target[1], layout.ledgeTop + Math.abs(Math.sin(turn)) * wide + Math.abs(Math.cos(turn)) * tall);
+    if (this.course === 'wiping' && travel > 0) {
+      const astray = Math.atan2(shift[1], shift[0]) + Math.PI / 2 - this.heldTurn;
+      this.heldTurn += (astray - Math.round(astray / Math.PI) * Math.PI) * (1 - Math.exp(-travel * 1.1));
+    }
+    const held: Pose = { centre: [target[0], y, 0], turn: this.heldTurn, stand: 1 };
+    switch (this.course) {
+      case 'resting': this.pose = this.rest; return false;
+      case 'landing': {
+        const t = Math.min(1, this.clock / landTime);
+        this.pose = moved(this.from, held, t, 0.1);
+        if (t < 1) return false;
+        this.course = 'wiping';
+        return true;
+      }
+      case 'wiping': this.pose = held; return false;
+      case 'carried': this.pose = moved(this.pose, { ...held, centre: [target[0], y, 0.4] }, toward(24, dt)); return false;
+      case 'waiting':
+        this.pose = this.clock < 0.4 ? moved(this.from, { centre: add(this.from.centre, [0.04, 0, 0.42]), turn: this.from.turn, stand: 0.92 }, smooth(0, 0.22, this.clock))
+          : moved(this.pose, { centre: this.ready, turn: this.heldTurn, stand: 0.92 }, toward(4.5 * smooth(0.4, 0.9, this.clock), dt));
+        return false;
+      case 'homing': {
+        const t = Math.min(1, this.clock / homeTime), whole = 2 * Math.PI;
+        this.pose = moved(this.from, { ...this.rest, turn: Math.round(this.from.turn / whole) * whole }, smooth(0, 1, t), 0.4);
+        if (t < 1) return false;
+        this.heldTurn = usualTurn; this.set('resting');
+        return true;
+      }
+    }
+  }
+}
