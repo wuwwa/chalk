@@ -1,9 +1,10 @@
 import type { Chalk } from './chalk';
 import type { Pair } from './layout';
 
-const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, passSlack = 6, midWord = 600, letterWide = 64, clickLag = 400, nearButton = 18, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 12;
+const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, passSlack = 6, midWord = 600, letterWide = 64, clickLag = 400, nearButton = 18, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 8, thumbRests = 700;
 const steers: Readonly<Record<string, Pair>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
+interface Touching { from: PointerEvent; isStill: boolean }
 export interface ChalkInput { advance(dt: number): void; clear(): void; setEnabled(isEnabled: boolean): void; dispose(): void }
 
 const cursors = { press: 'pointer', pull: 'grab', held: 'grabbing', write: 'crosshair' } as const;
@@ -13,7 +14,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   let isEnabled = true, isDrawing = false, spot: Pair = [0, 0.1], pen: number | null = null, lastPen = -Infinity, resting: PointerEvent | null = null;
   let pressed: PointerEvent | null = null, lifted: PointerEvent | null = null, passing: number | null = null, passedAt = -Infinity;
   let isSpaceHeld = false;
-  const touching = new Map<number, { from: PointerEvent; isStill: boolean }>();
+  const touching = new Map<number, Touching>();
   let mostTouching = 0, touchedAt = 0;
 
   const glassAt = (clientX: number, clientY: number): Pair => {
@@ -82,17 +83,17 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     chalk.letGo(); showCursor(false); tell();
   }
 
-  function forgetParked(event: PointerEvent) {
-    const [id] = pointers, first = pointers.size === 1 ? touching.get(id) : undefined;
-    if (!first?.isStill || event.pointerType !== 'touch' || event.timeStamp - first.from.timeStamp < parkedAfter) return;
-    if (Math.min(first.from.clientX, canvas.clientWidth - first.from.clientX) > edgeWide) return;
-    pointers.clear(); chalk.abandon();
+  function isParked({ from, isStill }: Touching, now: number, after: number) {
+    return isStill && now - from.timeStamp > after && Math.min(from.clientX, canvas.clientWidth - from.clientX) < edgeWide;
+  }
+  function forget(id: number) {
+    touching.delete(id);
+    if (pointers.size === 1 && pointers.delete(id)) { chalk.abandon(); tell(); }
   }
   function land(event: PointerEvent) {
     const isPulling = event.pointerType === 'mouse' && event.button === middleButton;
     if (isPulling) event.preventDefault();
     if (!isEnabled || (event.button !== 0 && !isTurned(event) && !isPulling)) return;
-    forgetParked(event);
     if (pointers.size >= 2) return;
     if (event.pointerType === 'touch' && !allowsTouch(event)) return;
     if (event.pointerType === 'pen') { pen = event.pointerId; resting = null; if (pointers.size) { pointers.clear(); chalk.abandon(); } }
@@ -125,6 +126,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   function noteTouch(event: PointerEvent) {
     if (event.pointerType !== 'touch') return;
     if (isPalm(event)) { mostTouching = -Infinity; return; }
+    for (const [id, touch] of touching) if (isParked(touch, event.timeStamp, parkedAfter)) forget(id);
     if (!touching.size) { mostTouching = 0; touchedAt = event.timeStamp; }
     touching.set(event.pointerId, { from: event, isStill: true });
     mostTouching = Math.max(mostTouching, touching.size);
@@ -132,6 +134,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   function noteLift(event: PointerEvent, isCancelled: boolean) {
     const touch = touching.get(event.pointerId);
     if (!touch) return;
+    if (isParked(touch, event.timeStamp, thumbRests)) return forget(event.pointerId);
     if (!touch.isStill || isCancelled) mostTouching = -Infinity;
     touching.delete(event.pointerId);
     if (!touching.size && mostTouching > 1 && event.timeStamp - touchedAt < tapWithin) onFingersTapped(mostTouching);
@@ -145,6 +148,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   }, { signal, capture: true });
 
   canvas.addEventListener('pointerdown', event => {
+    if (pressed?.target === canvas && event.pointerType === 'touch') passThrough(pressed);
     if (event.pointerType === 'touch' && !pointers.size && isBesideButton(event) && !isMidWord(event)) pressed = event; else land(event);
   }, { signal });
   canvas.addEventListener('pointerleave', () => chalk.hover(null), { signal });

@@ -37,6 +37,11 @@ export class Reading {
     if (movesView) chalk.view.show(...boundsOf(opening(strokes)), 12); else this.wait = 0;
   }
 
+  reframe() {
+    const first = opening(this.strokes);
+    if (this.movesView) this.chalk.view.show(...boundsOf(this.index < first.length ? first : [this.strokes[this.index]]), 12);
+  }
+
   get steps() { return this.isHurried ? hurried : this.pacedSteps; }
 
   update(dt: number) {

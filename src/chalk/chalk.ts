@@ -17,7 +17,7 @@ interface Hand { tool: Tool; path: Pair[]; glass: Pair; line: ChalkLine | null; 
 interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean; isPulling?: boolean; isRubbing?: boolean }
 
 export const eraserTool: Tool = chalks.length;
-const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, hoverLift = 0.2, hoverRests = 3, wideFrom = 13, nearlyHome = 1.02, farFromHome = 1.15;
+const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, restingReach = 0.08, restingTime = 1.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, hoverLift = 0.2, hoverRests = 3, wideFrom = 13, nearlyHome = 1.02, farFromHome = 1.15;
 const rollers = [layout.boardTop - layout.roller, layout.ledgeTop];
 
 interface Tools { sticks: ChalkStick[]; eraser: ChalkEraser; dust: ChalkDust; piece: ChalkPiece | null; chosen: Tool }
@@ -392,7 +392,7 @@ export class Chalk {
 
   private travel() {
     const young = this.hand, stick = young && this.sticks[young.tool];
-    if (young && stick && (stick.course === 'striking' || (young.age < takeBackTime && young.drawn < takeBackReach))) {
+    if (young && stick && (stick.course === 'striking' || (young.age < takeBackTime && young.drawn < takeBackReach) || (young.age < restingTime && young.drawn < restingReach))) {
       if (stick.course !== 'striking') { this.board.takeBack(); this.log.drop(); }
       stick.release();
       this.hand = null;

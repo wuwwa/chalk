@@ -214,8 +214,10 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
     const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
     const affordable = Math.max(plainRatio, Math.sqrt(pixelBudget / (width * height)));
     const ratio = Math.min(devicePixelRatio || 1, affordable, sharpness.ceiling);
+    const wasUpright = canvas.height > canvas.width;
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-    chalk.framed(width / height); stage.resize(canvas.width, canvas.height);
+    chalk.framed(width / height); if (wasUpright !== height > width) reading?.reframe();
+    stage.resize(canvas.width, canvas.height);
     chalk.show(0);
   }
 

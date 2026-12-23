@@ -1,7 +1,7 @@
 import { clamp, gap, layout, nearestTurn, smooth, toward, type Pair, type Place } from './layout';
 import { add, cross, minus, times, unit } from './vectors';
 
-const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, tallWallHeight = 23, widest = layout.boardWidth + 2.4, coasting = 2.2, drag = 4.5, fastestRoll = 15, partingTime = 0.12, easeIn = 0.28, slateLead = 0.3, decided = 0.05, upright = 1.4;
+const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, tallWallHeight = 23, widest = layout.boardWidth + 2.4, coasting = 2.2, drag = 4.5, fastestRoll = 15, partingTime = 0.12, easeIn = 0.28, slateLead = 0.3, decided = 0.05, upright = 1.4, pinched = 0.1;
 
 export class ChalkView {
   centre: Pair = [0, 0];
@@ -54,7 +54,7 @@ export class ChalkView {
 
   hold(glasses: Pair[]) {
     this.fingers = glasses; this.glideTo = null; this.aim = null;
-    this.grip = glasses.length ? { place: this.spot(this.middle), spread: this.spread, height: this.height, middle: this.middle, from: this.middle, way: glasses.length > 1 ? 'free' : null } : null;
+    this.grip = glasses.length ? { place: this.spot(this.middle), spread: this.spread, height: this.height, middle: this.middle, from: this.middle, way: null } : null;
     if (this.grip) { this.speed = [0, 0]; this.zoomSpeed = 0; this.rollSpeed = 0; }
   }
   loosen(glasses: Pair[]) {
@@ -182,7 +182,8 @@ export class ChalkView {
   private obey(grip: NonNullable<ChalkView['grip']>, dt: number) {
     const fromX = this.centre[0], tall = this.height, wanted = grip.height * grip.spread / this.spread, { tallest, middle } = this, fromRoll = this.roll;
     const near = this.nearSpot(middle), [across, up] = [middle[0] - grip.from[0], middle[1] - grip.from[1]];
-    if (!grip.way && Math.hypot(across, up) > decided) { grip.way = Math.abs(up) > upright * Math.abs(across) ? 'up' : 'free'; grip.place = this.spot(middle); }
+    const isPinched = Math.abs(this.spread / grip.spread - 1) > pinched, way = isPinched ? 'free' : grip.way ?? (Math.hypot(across, up) <= decided ? null : Math.abs(up) > upright * Math.abs(across) ? 'up' : 'free');
+    if (way !== grip.way) { grip.way = way; grip.place = this.spot(middle); }
     if (this.fingers.length > 1) this.height = wanted > tallest ? tallest * (wanted / tallest) ** 0.25 : wanted < closest ? closest * (wanted / closest) ** 0.25 : wanted;
     const returning = grip.way === 'up' && this.hasDrifted ? (this.lineStart - fromX) * toward(7, dt) : 0;
     this.centre = [fromX + (grip.way === 'free' ? grip.place[0] - this.spot(middle)[0] : returning), this.level];
