@@ -195,8 +195,7 @@ export class Chalk {
   update(dt: number) {
     this.catchUp();
     const { view, voice, dust, eraser } = this;
-    this.time += dt;
-    if (!this.isCalm || this.daylight === 0) this.daylight = this.time;
+    this.force.lightness = Math.min(1, view.scale);
     this.sinceLift += dt; this.sinceBoom += dt;
     this.force.wait(dt); this.log.wait(dt * this.tempo);
     const [fromX, fromY] = view.centre;
@@ -240,14 +239,16 @@ export class Chalk {
     rolled.far = 0;
   }
 
-  show(dt: number) {
-    const { sticks, eraser, piece, dust, view } = this;
-    this.stage.show({ sticks, eraser, piece, dust, view, time: this.daylight, dt });
+  show(dt: number, isTidy = false) {
+    const { sticks, eraser, piece, view } = this;
+    this.time += dt;
+    if (!this.isCalm || this.daylight === 0) this.daylight = this.time;
+    this.stage.show({ sticks, eraser, piece, dust: isTidy ? this.dust.cleared() : this.dust, view, time: this.daylight, dt });
   }
 
   showTidy() {
     const edge = layout.boardWidth / 2 - ledgeReach, home = clamp(this.view.centre[0], -edge, edge);
-    [...this.sticks, this.eraser].reduceRight<() => void>((look, tool) => () => tool.laidAt(home, look), () => this.show(0))();
+    [...this.sticks, this.eraser].reduceRight<() => void>((look, tool) => () => tool.laidAt(home, look), () => this.show(0, true))();
   }
 
   private play(hand: Hand, hasMoved: boolean, dt: number) {

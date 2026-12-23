@@ -1,5 +1,5 @@
 import type { ChalkBoard } from './board';
-import { grainLimit, moteCount, puffLimit, type ChalkDust } from './dust';
+import { grainLimit, moteCount, puffLimit, type Airborne } from './dust';
 import type { ChalkEraser } from './eraser';
 import { brush, dropSheet, makeSheet, Program, wholeSheet, type Sheet } from './gl';
 import { Lamp } from './lamps';
@@ -89,7 +89,7 @@ class Quads {
   }
 }
 
-export interface Scene { sticks: ChalkStick[]; eraser: ChalkEraser; piece: ChalkPiece | null; dust: ChalkDust; view: ChalkView; time: number; dt: number }
+export interface Scene { sticks: ChalkStick[]; eraser: ChalkEraser; piece: ChalkPiece | null; dust: Airborne; view: ChalkView; time: number; dt: number }
 
 export class ChalkStage {
   readonly lamps = lamp.pivots.map(pivot => new Lamp(pivot));
@@ -351,7 +351,7 @@ export class ChalkStage {
     gl.depthMask(true); gl.disable(gl.BLEND);
   }
 
-  private gather(dust: ChalkDust, time: number) {
+  private gather(dust: Airborne, time: number) {
     dust.grains.forEach((grain, index) => {
       const fade = Math.min(1, (1 - grain.age / grain.life) * (grain.isChunk ? 8 : 3)), [sx, sy] = grain.speed;
       const pace = grain.isDown ? 0 : Math.hypot(sx, sy), isMoving = pace > 0.2, wx = isMoving ? sx / pace : 1, wy = isMoving ? sy / pace : 0;

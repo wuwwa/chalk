@@ -5,7 +5,7 @@ import { Notice } from './notice';
 import { keepForOffline } from './offline';
 import { Speaker } from './speaker';
 
-const soundKey = 'chalk-sound';
+const soundKey = 'chalk-sound', undoHeldFor = 450, undoEvery = 130;
 const part = <Kind extends HTMLElement>(id: string) => document.getElementById(id) as Kind;
 const canvas = part<HTMLCanvasElement>('board'), sound = part<HTMLButtonElement>('sound'), trouble = part('trouble');
 
@@ -107,6 +107,18 @@ function undo(classroom: Classroom) {
   void classroom.undo();
 }
 
+function bindUndo(classroom: Classroom) {
+  const button = part<HTMLButtonElement>('undo');
+  let repeating = 0, hasRepeated = false;
+  button.addEventListener('pointerdown', () => {
+    hasRepeated = false; clearTimeout(repeating);
+    const again = () => { hasRepeated = true; undo(classroom); repeating = window.setTimeout(again, undoEvery); };
+    repeating = window.setTimeout(again, undoHeldFor);
+  });
+  for (const ending of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ending, () => clearTimeout(repeating));
+  button.addEventListener('click', event => { if (!hasRepeated || !event.detail) undo(classroom); hasRepeated = false; });
+}
+
 let hasAskedToPersist = false;
 
 function askToPersist() {
@@ -136,7 +148,7 @@ async function open() {
   bindSound(speaker, isSoundOn);
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
   part('save').addEventListener('click', () => void savePicture(classroom));
-  part('undo').addEventListener('click', () => undo(classroom));
+  bindUndo(classroom);
   window.addEventListener('keydown', event => {
     if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.shiftKey) return;
     event.preventDefault(); undo(classroom);

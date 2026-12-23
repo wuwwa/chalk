@@ -3,7 +3,7 @@ import { clamp, gap, layout, nearestTurn, type Pair } from './chalk/layout';
 import type { ChalkView } from './chalk/view';
 import type { Stroke, Touch } from './chalk/strokes';
 
-const settling = 0.7, shortestPause = 0.1, usualPause = 0.45, landing = 0.07, lifting = 0.03, longest = 40, fastest = 4, hurried = 8, instant = 40;
+const settling = 0.7, shortestPause = 0.1, usualPause = 0.45, landing = 0.07, lifting = 0.03, handling = 0.13, longest = 40, fastest = 4, mostSteps = 6, hurried = 8, instant = 40;
 const between = (from: Touch, to: Touch, share: number): Pair => [
   from.place[0] + (to.place[0] - from.place[0]) * share, from.place[1] + (to.place[1] - from.place[1]) * share,
 ];
@@ -23,20 +23,25 @@ export class Reading {
   private pen: Pair = [0, 0];
   private phase: 'pausing' | 'landing' | 'writing' | 'lifting' = 'pausing';
   private readonly tempo: number;
+  private readonly pacedSteps: number;
   private isHurried = false;
   isInstant = false;
 
   constructor(private readonly chalk: Chalk, readonly strokes: readonly Stroke[], readonly movesView: boolean, private readonly onOver: () => void) {
-    const total = strokes.reduce((sum, stroke) => sum + this.pauseOf(stroke) + stroke.touches.reduce((time, touch) => time + touch.after, 0), 0);
-    this.tempo = Math.min(fastest, Math.max(1, total / longest));
+    const total = strokes.reduce((sum, stroke) => sum + handling + this.pauseOf(stroke) + stroke.touches.reduce((time, touch) => time + touch.after, 0), 0);
+    const haste = Math.max(1, total / longest);
+    this.pacedSteps = Math.min(mostSteps, Math.ceil(haste / 2));
+    this.tempo = Math.min(fastest, haste / this.pacedSteps);
     chalk.interrupted = () => { this.isHurried = true; };
     chalk.isViewHeld = !movesView;
     if (movesView) chalk.view.show(...boundsOf(opening(strokes)), 12); else this.wait = 0;
   }
 
+  get steps() { return this.isHurried ? hurried : this.pacedSteps; }
+
   update(dt: number) {
     if (this.isOver) return;
-    const pace = this.isInstant ? instant : this.tempo * (this.isHurried ? hurried : 1), { chalk } = this;
+    const pace = this.isInstant ? instant : this.isHurried ? fastest : this.tempo, { chalk } = this;
     chalk.tempo = pace;
     if (this.phase === 'writing') return this.write(dt * pace);
     this.wait -= this.phase === 'pausing' ? dt * pace : dt;
@@ -105,13 +110,22 @@ export function boundsOf(strokes: readonly Stroke[]): [low: Pair, high: Pair] {
   return [low, high];
 }
 
-const windowful = 6.4, pictureful = 7;
+const windowful = 6.4, pictureful = 7, leastPictured = 4.5;
 export function windowsOver(strokes: readonly Stroke[]): [low: Pair, high: Pair][] {
-  const [[left, lowest], [right, top]] = boundsOf(strokes), bottom = Math.max(lowest, top - layout.loop), count = Math.max(1, Math.ceil((top - bottom) / pictureful));
-  return Array.from({ length: count }, (_, index) => {
-    const low = Math.max(bottom, top - (index + 1) * pictureful);
-    return [[left, low], [right, Math.min(top, low + pictureful)]];
-  });
+  const [[left, lowest], [right, top]] = boundsOf(strokes), bottom = Math.max(lowest, top - layout.loop), windows: [Pair, Pair][] = [];
+  let high = top;
+  while (high - bottom > pictureful) {
+    const low = betweenLines(strokes, high - pictureful, high - leastPictured);
+    windows.push([[left, low], [right, high]]);
+    high = low;
+  }
+  return [...windows, [[left, bottom], [right, high]]];
+}
+function betweenLines(strokes: readonly Stroke[], from: number, to: number) {
+  const spans = strokes.map(stroke => boundsOf([stroke])).map(([low, high]) => [low[1], high[1]]);
+  const crossed = (level: number) => spans.filter(([low, high]) => low < level && high > level).length;
+  const levels = Array.from({ length: 26 }, (_, index) => from + (to - from) * index / 25);
+  return levels.reduce((best, level) => crossed(level) < crossed(best) ? level : best);
 }
 export function opening(strokes: readonly Stroke[]): readonly Stroke[] {
   let low = Infinity, high = -Infinity;

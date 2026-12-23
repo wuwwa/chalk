@@ -4,6 +4,7 @@ const plain = 0.48, poundWithin = 0.6, poundReach = 0.09, tapsBeforePounding = 3
 
 export class ChalkForce {
   press = plain;
+  lightness = 1;
   script: { press: number; isStill: boolean } | null = null;
   private lean = 0;
   private usualRadius = 0;
@@ -26,9 +27,9 @@ export class ChalkForce {
     if (this.script) return this.press = this.script.press;
     const isPounding = this.sinceTap < poundWithin && gap(place, this.lastTap) < poundReach * scale;
     this.pounds = isPounding ? this.pounds + 1 : 0;
-    const power = this.pounds >= tapsBeforePounding ? 0.62 + 0.15 * (this.pounds - tapsBeforePounding) : 0.34 + 0.24 * smooth(0.25, 1.2, sinceLift);
+    const power = this.pounds >= tapsBeforePounding ? 0.62 + 0.15 * (this.pounds - tapsBeforePounding) : (0.34 + 0.24 * smooth(0.25, 1.2, sinceLift)) * this.lightness;
     this.still = this.lean = 0;
-    this.press = clamp(Math.max(power, this.pencil ?? 0), 0.12, 1);
+    this.press = clamp(Math.max(power, (this.pencil ?? 0) * this.lightness), 0.12, 1);
     return this.press;
   }
 
@@ -41,8 +42,9 @@ export class ChalkForce {
     this.still = pace < 0.7 ? this.still + dt : 0;
     if (this.still > leanAfter) this.lean = Math.min(1, this.lean + dt / 0.5); else this.lean *= Math.exp(-moved * 0.55 - dt * 0.25);
     let goal = plain + 0.10 * (1 - smooth(1, 6, pace)) - 0.42 * smooth(3, 26, pace) + 0.55 * this.flattened;
+    goal *= this.lightness;
     goal = Math.max(goal, goal + (1 - goal) * this.lean);
-    if (this.pencil !== null) goal = this.pencil;
+    if (this.pencil !== null) goal = this.pencil * this.lightness;
     this.press += (clamp(goal, 0.04, 1) - this.press) * toward(goal > this.press ? 13 : 42, dt);
   }
 

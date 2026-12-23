@@ -5,6 +5,8 @@ export interface Puff { place: Place; speed: Place; size: number; growth: number
 type NewGrain = Pick<Grain, 'place' | 'speed' | 'size' | 'life' | 'drag' | 'tint'> & { isChunk?: boolean };
 type NewPuff = Omit<Puff, 'age' | 'seed'>;
 
+export type Airborne = Pick<ChalkDust, 'grains' | 'puffs' | 'motes' | 'settled'>;
+
 export const grainLimit = 2600, puffLimit = 150, moteCount = 46;
 const gravity = 8.5, heardSize = 0.013, heardEvery = 0.035, felted: Place = [0.86, 0.85, 0.8], full = 2 * Math.PI;
 const shaded = (tint: Place, by: number): Place => [tint[0] * by, tint[1] * by, tint[2] * by];
@@ -29,6 +31,8 @@ export class ChalkDust {
       size: random.range(0.005, 0.012), age: random.range(0, 60), life: 1, drag: 0, tint: [0.95, 0.9, 0.8], isChunk: false, isDown: false,
     }));
   }
+
+  cleared(): Airborne { return { grains: [], puffs: [], motes: this.motes, settled: this.settled }; }
 
   private grain(grain: NewGrain) {
     if (this.grains.length < grainLimit) this.grains.push({ isChunk: false, ...grain, age: 0, isDown: false });

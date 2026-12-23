@@ -1,4 +1,4 @@
-import { chalks, clamp, gap, layout, type Pair } from './layout';
+import { chalks, clamp, gap, layout, smooth, type Pair } from './layout';
 import { regionOf, slate, type Region } from './slates';
 import type { Stroke } from './strokes';
 
@@ -15,7 +15,7 @@ export function printOf(strokes: readonly Stroke[]): { print: Uint8Array<ArrayBu
     ink.globalCompositeOperation = chalk ? 'source-over' : 'destination-out';
     ink.globalAlpha = chalk ? solid : rubbedOut;
     ink.strokeStyle = chalk ? `rgb(${chalk.colour.map(part => Math.round(clamp(part, 0, 1) * 255)).join(' ')})` : '#000';
-    ink.lineWidth = chalk ? Math.max(thinnest, lineWidth * scale) : layout.eraserHalf[0] * 1.7 * scale;
+    ink.lineWidth = chalk ? Math.max(thinnest, lineWidth * scale) : layout.eraserHalf[0] * 1.7 * rubWidth(touches) * scale;
     ink.beginPath();
     touches.forEach((touch, index) => { if (index) ink.lineTo(...place(touch.place)); else ink.moveTo(...place(touch.place)); });
     if (isDot(touches)) ink.lineTo(...place([touches[0].place[0] + 0.01, touches[0].place[1]]));
@@ -24,6 +24,7 @@ export function printOf(strokes: readonly Stroke[]): { print: Uint8Array<ArrayBu
   return { print: gritty(ink.getImageData(0, 0, printWidth, printHeight).data), region };
 }
 
+const rubWidth = (touches: Stroke['touches']) => 0.5 + 0.5 * smooth(0.5, 1.1, Math.max(...touches.map(({ place }) => gap(place, touches[0].place))));
 const isDot = (touches: Stroke['touches']) => touches.every(({ place }) => gap(place, touches[0].place) < 0.01);
 
 function gritty(pixels: Uint8ClampedArray) {

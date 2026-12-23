@@ -42,6 +42,11 @@ export class ChalkView {
     const way = this.direction(glass), { eye } = this, far = (depth - eye[2]) / Math.min(way[2], -0.001);
     return [eye[0] + way[0] * far, eye[1] + way[1] * far];
   }
+  glassAt(height: number): number {
+    let low = -1, high = 1;
+    for (let step = 0; step < 20; step++) { const middle = (low + high) / 2; if (this.spot([0, middle])[1] < height) low = middle; else high = middle; }
+    return low;
+  }
   private share([x, y]: Pair): Pair { return [(x - this.centre[0]) / (this.height / 2) / this.aspect, (y - this.centre[1]) / (this.height / 2)]; }
 
   hold(glasses: Pair[]) {
@@ -110,6 +115,7 @@ export class ChalkView {
   }
   showWall(reach: number, isShort: boolean) { this.turn(0, clamp(reach * 2 / this.aspect, this.aspect < 1 || isShort ? tallWallHeight : wallHeight, this.tallest), this.roll); }
   comeTo([x]: Pair) { this.turn(x, layout.viewHeight, this.roll); }
+  openAt(x: number, roll: number) { this.centre = [x, this.level]; this.roll = roll; }
   showBoard() { this.turn(this.centre[0], layout.viewHeight, this.roll); }
 
   rollBy(boards: number) { this.turn(this.centre[0], this.height, this.goalRoll + boards * layout.section * 0.7); }
@@ -128,10 +134,11 @@ export class ChalkView {
     return left < 0.95 && right > -0.95 && bottom < ceiling && top > layout.ledgeTop;
   }
 
-  framing(low: Pair, high: Pair, look: () => void) {
+  framing(low: Pair, high: Pair, look: (top: number) => void) {
     const { centre, height, roll, aim } = this, tall = clamp((high[0] - low[0] + 2.4) / this.aspect, layout.viewHeight, this.tallest), edge = this.edgeAt(tall);
     this.arrive({ across: clamp((low[0] + high[0]) / 2, -edge, edge), height: tall, roll: this.rollFor(low[1], high[1], tall, 0) });
-    look();
+    const middle = (low[1] + high[1]) / 2;
+    look(this.glassAt(high[1] + nearestTurn(middle, this.roll + 1) - middle - this.roll + 0.35));
     Object.assign(this, { centre, height, roll, aim });
   }
 
@@ -156,7 +163,7 @@ export class ChalkView {
   private get edge() { return this.edgeAt(this.height); }
   private edgeAt(height: number) { return Math.max(0, layout.boardWidth / 2 + 0.75 - height * this.aspect / 2); }
   private get level() { return this.levelAt(this.height); }
-  private levelAt(height: number) { return Math.min(layout.ledgeTop - 1.45 + height / 2, (layout.ledgeTop - 1.45 + layout.boardTop + 0.75) / 2); }
+  private levelAt(height: number) { return Math.min(layout.ledgeTop - 1.45 * Math.min(1, height / layout.viewHeight) + height / 2, (layout.ledgeTop - 1.45 + layout.boardTop + 0.75) / 2); }
   private get tallest() { return Math.min(farthest, Math.max(layout.viewHeight, widest / this.aspect, tallWallHeight)); }
 
   update(dt: number) {

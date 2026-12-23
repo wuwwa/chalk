@@ -6,7 +6,7 @@ import { change, readAll } from './storage';
 
 const quietFor = 0.7, tilesAtOnce = 4, unfinished = 'unfinished';
 interface Pixels { tiles: [tile: number, bytes: Uint8Array][]; trace: Uint8Array }
-export interface Kept { strokes: Stroke[]; note: string | null; roll: number; pixels: Pixels | null }
+export interface Kept { strokes: Stroke[]; note: string | null; roll: number; across: number; pixels: Pixels | null }
 
 export class Keeper {
   note: string | null = null;
@@ -29,11 +29,11 @@ export class Keeper {
     this.isOn = true;
     try {
       if (!found.has('strokes')) return null;
-      const strokes = unpack(found.get('strokes')), note = found.get('note') ?? null, roll = Number(found.get('roll')) || 0;
+      const strokes = unpack(found.get('strokes')), note = found.get('note') ?? null, roll = Number(found.get('roll')) || 0, across = Number(found.get('across')) || 0;
       if (found.get('shape') !== this.board.shape) this.startsOver = true;
-      if (this.startsOver) return { strokes, note, roll, pixels: null };
+      if (this.startsOver) return { strokes, note, roll, across, pixels: null };
       const tiles = await Promise.all([...found].filter(([key]) => typeof key === 'number').map(async ([key, bytes]): Promise<[number, Uint8Array]> => [key as number, await unsqueeze(bytes, Infinity, 'gzip')]));
-      return { strokes, note, roll, pixels: { tiles, trace: found.get('trace') } };
+      return { strokes, note, roll, across, pixels: { tiles, trace: found.get('trace') } };
     } catch { return null; }
   }
 
@@ -78,7 +78,7 @@ export class Keeper {
     const begun = performance.now(), strokes = pack(this.beingLaid ?? this.log.strokes);
     this.writingPause = Math.max(1, (performance.now() - begun) / 10);
     store.put(shape, 'shape'); store.put(strokes, 'strokes');
-    store.put(this.note, 'note'); store.put(this.view.roll, 'roll');
+    store.put(this.note, 'note'); store.put(this.view.roll, 'roll'); store.put(this.view.centre[0], 'across');
   }
 
   private async squeezed(tiles: readonly number[]) {
