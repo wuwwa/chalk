@@ -11,7 +11,7 @@ export interface Region { low: Pair; high: Pair }
 export interface SlatePose { slot: number; place: Place; grow: number; turn: Turn; cover: number }
 
 const face: Pair = [slate.width - slate.border * 2, slate.height - slate.border * 2];
-const flightTime = 0.95, meltTime = 0.35;
+const readableAcross = 4.6, flightTime = 0.95, meltTime = 0.35;
 const depth = layout.wallDepth + slate.thick;
 
 function restOf(slot: number): SlatePose {
@@ -25,8 +25,9 @@ export function inRoom({ low, high }: Region, roll: number): Region {
 }
 
 export function regionOf([low, high]: [Pair, Pair]): Region {
-  const margin = 0.25, wide = Math.max(2.2, high[0] - low[0] + margin * 2, (high[1] - low[1] + margin * 2) * face[0] / face[1]), tall = wide * face[1] / face[0];
-  const x = (low[0] + high[0]) / 2, y = (low[1] + high[1]) / 2;
+  const margin = 0.25, written = high[0] - low[0] + margin * 2, whole = Math.max(2.2, written, (high[1] - low[1] + margin * 2) * face[0] / face[1]);
+  const wide = Math.min(whole, Math.max(readableAcross, written * 1.5)), tall = wide * face[1] / face[0];
+  const x = (low[0] + high[0]) / 2, y = wide < whole ? high[1] + margin - tall / 2 : (low[1] + high[1]) / 2;
   return { low: [x - wide / 2, y - tall / 2], high: [x + wide / 2, y + tall / 2] };
 }
 

@@ -24,11 +24,14 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - It is a roller board: the surface is an 18 unit loop with two joints, pulled up and down behind a fixed frame and ledge.
   Strokes are stored on the loop, so a place in the room is the loop place minus `view.roll`. Painting splits at the seam.
 - Under a finger the chalk strikes just above it, so the tip stays visible. A mouse or pen writes exactly where it points.
-- A pen in use makes the page ignore a resting palm for 8 seconds.
+- A pen in use makes the page ignore a resting palm for 8 seconds, and takes back a mark the palm had begun. The pen's
+  eraser end is the eraser.
 - The chosen tool stays in the hand until another is picked.
 - The grain belongs to the board, so going over a line fills it in.
 - Rubbing a small spot uses the eraser's corner, so one letter can go; a wider rub lays the whole felt down.
 - Writing always wins: near the ledge only a press on a tool takes it, and the joint never grabs.
+- Zoomed in, the ledge shrinks to a strip and the hand gets lighter, so small writing has room and stays open.
+- Zoomed out to the room, the chalk in hand lies on the ledge.
 - The camera moves sideways only when a stroke heads that way, never because a line begins at the margin.
 - The page claims touches (`touchstart`), or phones hold back the first 15 pixels and small loops vanish.
 - The eraser smears and leaves ghosts. A clean wipe loses the look.
@@ -53,6 +56,7 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 
 Drawing resolution starts at up to twice the screen's points and eases down after a run of slow frames.
 Touch devices use smaller textures. After 6 idle seconds the room is drawn at 30 frames a second, and a hidden page rests.
+With reduced motion nothing sways, wipes and slates are instant, and an idle room is not drawn at all.
 
 ## Never lose writing
 
@@ -60,7 +64,7 @@ Touch devices use smaller textures. After 6 idle seconds the room is drawn at 30
   tiles are missing or out of date is rebuilt from its strokes.
 - One tab owns the board. A newer tab takes it, and the older one reloads when it is looked at again.
 - If the browser drops the graphics context, the writing is saved and the page reloads once.
-- If saving fails the page says so and keeps trying.
+- If saving fails the page says so and keeps trying. With site data blocked the board still writes, and never reloads itself.
 
 ## Links
 
@@ -69,7 +73,8 @@ Touch devices use smaller textures. After 6 idle seconds the room is drawn at 30
   finger uses, so the sound, dust and booms are real, not a recording.
 - Playback needs a tap first, because browsers stay silent until then. Another tap hurries it along.
 - A letter opens on its own board. The reader's own board is not touched.
-- Long boards play faster, up to four times, to stay near 40 seconds.
+- Long boards play faster to stay near 40 seconds. The whole room runs several steps a frame, so every landing still counts.
+- Keep during playback finishes the letter at once and keeps it.
 
 ## Wipe and Keep
 
@@ -79,9 +84,10 @@ Touch devices use smaller textures. After 6 idle seconds the room is drawn at 30
 - Undo takes back one stroke. The tiles a stroke touches are copied first, so recent steps are exact and instant; older ones
   rebuild the board from its strokes.
 - A note is its strokes. The drawing on its slate is made from them, without dust or ghosts, so it reads from across the
-  room. Taking it down replays the strokes unseen and silent.
+  room; a tall note shows its first lines. Taking it down replays the strokes unseen and silent.
 - Taking a slate down keeps whatever was on the board first. Wiping a taken-down note removes it, with the same Undo.
 - A stroke begun during a wipe is held and drawn when the wipe ends. The board cannot be pulled while it is being wiped.
-- Save makes a picture of all the writing, one view above another when it is taller than the window.
+- Save makes a picture of all the writing, one view above another when it is taller than the
+  window, split between lines, without tools or dust in the way.
 - The wall holds `slotCount` slates. With a full wall, taking one down swaps it with the board.
 - When the opening board changes, raise `look` in `board.ts`: saved boards are then rebuilt from their strokes.

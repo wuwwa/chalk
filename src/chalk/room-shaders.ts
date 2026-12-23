@@ -105,8 +105,8 @@ if (abs(n.x) > 0.5) {
     vec3 paint = mix(vec3(0.42, 0.37, 0.28), vec3(0.125, 0.145, 0.099), 1.0 - smoothstep(2.74, 2.80, p.y));
     paint *= 0.88 + 0.20 * ck_noise(p.zy * vec2(0.4, 0.5));
     float corner = 1.0 - 0.45 * exp(-p.z * 0.45);
-    float sun = n.x < 0.0 ? ckr_panes(p, time) * 0.75 : 0.0;
-    lit = paint * (ckr_shade * corner * (n.x < 0.0 ? 0.95 : 0.55) + ckr_bounce(p) + ckr_sunlight * sun);
+    float sun = n.x < 0.0 ? ckr_panes(p, time) * mix(0.95, 0.75, smoothstep(0.0, 6.0, p.z)) : 0.0;
+    lit = paint * (ckr_shade * corner * (n.x < 0.0 ? 0.95 : 0.55) + ckr_bounce(p) + mix(ck_sunlight, ckr_sunlight, smoothstep(0.0, 6.0, p.z)) * sun);
 } else if (n.y < -0.5) {
     float stain = ck_noise(p.xz * vec2(0.22, 0.16) + 4.0) * 0.6 + ck_noise(p.xz * 0.9) * 0.4;
     vec3 plaster = vec3(0.43, 0.385, 0.295) * (0.86 + 0.22 * stain);
