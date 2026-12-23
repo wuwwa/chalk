@@ -100,15 +100,15 @@ export class ChalkView {
   rollBy(boards: number) { this.turn(this.centre[0], this.height, this.goalRoll + boards * layout.section * 0.7); }
 
   reveal(low: Pair, high: Pair) {
-    const [left, right] = [low[0], high[0]].map(x => (x - this.centre[0]) / (this.height / 2) / this.aspect), roll = this.rollFor(low[1], high[1], this.height);
-    if (Math.max(Math.abs(left), Math.abs(right)) < 0.8 && Math.abs(roll - this.roll) < 0.01) return false;
+    const [left, right] = [low[0], high[0]].map(x => (x - this.centre[0]) / (this.height / 2) / this.aspect), roll = this.rollFor(low[1], high[1]), needed = this.rollFor(low[1], high[1], this.height, 1);
+    if (Math.max(Math.abs(left), Math.abs(right)) < 0.8 && Math.abs(needed - this.roll) < 0.01) return false;
     this.turn(low[0] + this.height * this.aspect * 0.25, this.height, roll);
     return true;
   }
 
-  rollFor(low: number, high: number, height = this.height) {
+  rollFor(low: number, high: number, height = this.height, ease = 0.4) {
     const floor = layout.ledgeTop + 0.3, ceiling = Math.min(layout.boardTop - layout.roller - 0.05, this.levelAt(height) + height / 2 - 0.4);
-    const middle = nearestTurn((low + high) / 2, this.roll + (floor + ceiling) / 2), half = (high - low) / 2, slack = (ceiling - floor) / 2 - half;
+    const middle = nearestTurn((low + high) / 2, this.roll + (floor + ceiling) / 2), half = (high - low) / 2, slack = ((ceiling - floor) / 2 - half) * ease;
     const best = middle - (floor + ceiling) / 2;
     return slack > 0 ? clamp(this.roll, best - slack, best + slack) : best;
   }

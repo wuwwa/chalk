@@ -8,7 +8,7 @@ import { ChalkVoice } from './chalk/voice';
 import { browserHaptics } from './haptics';
 import { Keeper, type Kept } from './keeper';
 import { Notes, type Note } from './notes';
-import { boundsOf, Reading, sweepsOver } from './reading';
+import { boundsOf, opening, Reading, sweepsOver } from './reading';
 import { Sharpness } from './sharpness';
 import type { Speaker } from './speaker';
 
@@ -129,7 +129,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       stopReturning();
       input.setEnabled(false);
       const [low, high] = boundsOf(note.strokes);
-      chalk.view.show(low, high, 12);
+      chalk.view.show(...boundsOf(opening(note.strokes)), 12);
       stage.slates.fall(slot, inRoom(regionOf([low, high]), chalk.view.goalRoll));
       while ((stage.slates.isFlying(slot) || chalk.view.isTurning) && !isStopped) await new Promise(requestAnimationFrame);
       keeper.note = note.id;

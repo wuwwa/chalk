@@ -31,7 +31,7 @@ export class Reading {
     this.tempo = Math.min(fastest, Math.max(1, total / longest));
     chalk.interrupted = () => { this.isHurried = true; };
     chalk.isViewHeld = !movesView;
-    if (movesView) chalk.view.show(...boundsOf(strokes), 12); else this.wait = 0;
+    if (movesView) chalk.view.show(...boundsOf(opening(strokes)), 12); else this.wait = 0;
   }
 
   update(dt: number) {
@@ -92,7 +92,7 @@ export class Reading {
   private finish() {
     this.isOver = true;
     this.chalk.interrupted = null; this.chalk.tempo = 1; this.chalk.isViewHeld = false; this.chalk.unseenRoll = null;
-    if (this.movesView) this.chalk.view.show(...boundsOf(this.strokes), Infinity);
+    if (this.movesView) this.chalk.view.show(...boundsOf(opening([...this.strokes].reverse())), Infinity);
     this.onOver();
   }
 }
@@ -103,6 +103,17 @@ export function boundsOf(strokes: readonly Stroke[]): [low: Pair, high: Pair] {
     low[axis] = Math.min(low[axis], place[axis]); high[axis] = Math.max(high[axis], place[axis]);
   }
   return [low, high];
+}
+
+const windowful = 6.4;
+export function opening(strokes: readonly Stroke[]): readonly Stroke[] {
+  let low = Infinity, high = -Infinity;
+  const over = strokes.findIndex(stroke => {
+    const [[, bottom], [, top]] = boundsOf([stroke]);
+    low = Math.min(low, bottom); high = Math.max(high, top);
+    return high - low > windowful;
+  });
+  return over < 0 ? strokes : strokes.slice(0, Math.max(1, over));
 }
 
 const sweepPace = 40, longestSweep = 3.2, rowGap = 0.62, rowReach = 0.5, swingSteps = 16, hiddenBand = 6;
