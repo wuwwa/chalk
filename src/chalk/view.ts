@@ -20,6 +20,7 @@ export class ChalkView {
   private dwell = 0;
 
   get goalRoll() { return this.aim?.roll ?? this.roll; }
+  get isWide() { return (this.aim?.height ?? this.height) > 13; }
   get isTurning() { return !!this.aim; }
 
   get scale() { return this.height / layout.viewHeight; }
@@ -87,14 +88,15 @@ export class ChalkView {
     this.dwell = Math.abs(share[0]) > 0.84 ? this.dwell + dt : 0;
     const [along] = share, side = along < 0 ? -1 : 1, outward = moved[0] / dt * side / this.scale;
     const drive = Math.max(smooth(0.4, 3.5, outward), smooth(0.12, 0.4, this.dwell));
-    this.speed[0] += (side * smooth(0.62, 0.98, Math.abs(along)) * drive * this.height * 0.62 - this.speed[0]) * toward(9, dt);
+    this.speed[0] += (side * smooth(0.74, 0.98, Math.abs(along)) * drive * this.height * 0.62 - this.speed[0]) * toward(9, dt);
   }
 
   show(low: Pair, high: Pair, most: number) {
     const margin = 1.2, height = clamp((high[0] - low[0] + margin * 2) / this.aspect, layout.viewHeight, Math.min(most, this.tallest));
     this.turn((low[0] + high[0]) / 2, height, this.rollFor(low[1], high[1], height));
   }
-  showWall() { this.turn(0, this.tallest, this.roll); }
+  showWall(reach: number) { this.turn(0, clamp(reach * 2 / this.aspect, wallHeight, this.tallest), this.roll); }
+  comeTo([x]: Pair) { this.turn(x, layout.viewHeight, this.roll); }
   showBoard() { this.turn(this.centre[0], layout.viewHeight, this.roll); }
 
   rollBy(boards: number) { this.turn(this.centre[0], this.height, this.goalRoll + boards * layout.section * 0.7); }

@@ -20,6 +20,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     glass: glassAt(event.clientX, event.clientY),
     contact: Math.max(event.width, event.height) / 2,
     pencil: event.pointerType === 'pen' ? event.pressure : null,
+    isPrecise: event.pointerType !== 'touch',
   });
   const tell = () => onActive(pointers.size > 0 || isDrawing);
 
@@ -32,7 +33,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   function lower() {
     if (isDrawing || pointers.size) return;
     isDrawing = true;
-    chalk.began(keyboardFinger, { glass: spot, contact: 1, pencil: null });
+    chalk.began(keyboardFinger, { glass: spot, contact: 1, pencil: null, isPrecise: true });
     tell(); showCursor(true);
   }
   function raise() {
@@ -117,7 +118,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
         spot = [Math.min(reach * 0.9, Math.max(-reach * 0.9, next[0])), Math.min(0.9, Math.max(-0.9, next[1]))];
         past[0] += next[0] - spot[0]; past[1] += next[1] - spot[1];
       }
-      if (isDrawing) chalk.moved(keyboardFinger, { glass: spot, contact: 1, pencil: null });
+      if (isDrawing) chalk.moved(keyboardFinger, { glass: spot, contact: 1, pencil: null, isPrecise: true });
       else if (past[0] || past[1]) chalk.view.slide(...past);
       showCursor(true);
     },

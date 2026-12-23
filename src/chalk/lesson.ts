@@ -95,11 +95,7 @@ class Hand {
   }
 }
 
-function writeDates(hand: Hand) {
-  hand.write('Fri 3 Oct', [-10.35, 3.92], { size: 0.5, press: 0.5, trace: 'ghost' });
-  hand.write('Tue 30', [-10.6, 4.12], { size: 0.52, press: 0.34, trace: 'ghost' });
-  hand.write('Mon 6 Oct', [-10.55, 4.12], { size: 0.46 });
-  hand.stroke([[-10.6, 3.94], [-9.4, 3.98], [-8.05, 3.96]], { press: 0.7 });
+function writeExercises(hand: Hand) {
   hand.write('1.', [-10.5, 2.75], { size: 0.4, press: 0.75, trace: 'pale' });
   hand.write('p. 46', [-9.8, 2.75], { size: 0.42, press: 0.7, trace: 'pale' });
   hand.write('2.', [-10.5, 1.85], { size: 0.4, press: 0.75, trace: 'pale' });
@@ -107,7 +103,6 @@ function writeDates(hand: Hand) {
   hand.write('25 + 17', [-10.4, 0.6], { size: 0.6, press: 0.55, trace: 'ghost' });
   hand.write('80 : 5', [-9.7, -0.7], { size: 0.62, press: 0.6, trace: 'ghost' });
   hand.write('16', [-8.3, -1.9], { size: 0.7, press: 0.5, trace: 'ghost' });
-  hand.write('Mon', [-10.5, -2.2], { size: 0.55, press: 0.45, trace: 'ghost' });
 }
 
 function writeSums(hand: Hand) {
@@ -179,7 +174,6 @@ function writeFarSide(hand: Hand) {
   const ghost = { trace: 'ghost' } as const;
   hand.write('12 x 4 = 48', [-10.2, -4.9], { size: 0.6, press: 0.7, ...ghost });
   hand.write('7 x 8 = 56', [-9.8, -6.3], { size: 0.62, press: 0.55, ...ghost });
-  hand.write('Oct', [-10.3, -8.2], { size: 0.7, press: 0.5, ...ghost });
   hand.write('3 : 4', [-6.0, -8.0], { size: 0.6, press: 0.8, trace: 'pale' });
   hand.write('a + b = c', [-5.2, -5.6], { size: 0.56, press: 0.6, ...ghost });
   hand.arc([-0.6, -7.9], 1.35, 0.3, 5.9, 0.6, 'ghost');
@@ -207,7 +201,7 @@ export function lessonInk() {
   ink.setTransform(detail, 0, 0, -detail, -layout.boardLeft * detail, layout.boardTop * detail);
   ink.globalCompositeOperation = 'lighten'; ink.lineCap = 'round';
   const hand = new Hand(ink);
-  writeDates(hand); writeSums(hand); writeOldMiddle(hand); writeGeometry(hand); writeShadedEnd(hand); writeFarSide(hand);
+  writeExercises(hand); writeSums(hand); writeOldMiddle(hand); writeGeometry(hand); writeShadedEnd(hand); writeFarSide(hand);
   return canvas;
 }
 

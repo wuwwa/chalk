@@ -1,6 +1,6 @@
 import { clamp, gap, smooth, toward, type Pair } from './layout';
 
-const plain = 0.48, poundWithin = 0.6, leanAfter = 0.16;
+const plain = 0.48, poundWithin = 0.6, poundReach = 0.09, tapsBeforePounding = 3, leanAfter = 0.16;
 
 export class ChalkForce {
   press = plain;
@@ -24,9 +24,9 @@ export class ChalkForce {
 
   land(place: Pair, sinceLift: number, scale: number) {
     if (this.script) return this.press = this.script.press;
-    const isPounding = this.sinceTap < poundWithin && gap(place, this.lastTap) < 0.9 * scale;
+    const isPounding = this.sinceTap < poundWithin && gap(place, this.lastTap) < poundReach * scale;
     this.pounds = isPounding ? this.pounds + 1 : 0;
-    const power = isPounding ? 0.46 + 0.16 * this.pounds : 0.34 + 0.24 * smooth(0.25, 1.2, sinceLift);
+    const power = this.pounds >= tapsBeforePounding ? 0.62 + 0.15 * (this.pounds - tapsBeforePounding) : 0.34 + 0.24 * smooth(0.25, 1.2, sinceLift);
     this.still = this.lean = 0;
     this.press = clamp(Math.max(power, this.pencil ?? 0), 0.12, 1);
     return this.press;

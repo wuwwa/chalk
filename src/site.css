@@ -12,6 +12,9 @@ textarea { user-select: text; -webkit-user-select: text; }
 #cursor.is-active::after { inset: 17px; }
 nav { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 4px; }
 nav button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #14150f73; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+nav button svg { transition: opacity 0.15s; }
+nav button:disabled { cursor: default; }
+nav button:disabled svg { opacity: 0.35; }
 nav button:active { background: #14150fcc; }
 nav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .mute, [aria-pressed='false'] .waves { display: none; }

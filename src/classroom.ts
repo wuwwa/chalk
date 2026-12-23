@@ -1,7 +1,8 @@
 import { ChalkBoard } from './chalk/board';
 import { Chalk, eraserTool } from './chalk/chalk';
 import { bindChalkInput } from './chalk/input';
-import { inRoom, regionOf } from './chalk/slates';
+import { printOf } from './chalk/print';
+import { inRoom } from './chalk/slates';
 import { ChalkStage } from './chalk/stage';
 import type { Stroke } from './chalk/strokes';
 import { ChalkVoice } from './chalk/voice';
@@ -14,22 +15,23 @@ import { holdBoard } from './turn-taking';
 import type { Speaker } from './speaker';
 
 const slowest = 1 / 30, step = 1 / 60, sharpest = 2, plainRatio = 1, settledAfter = 6, reopenGap = 30_000, reopenedKey = 'chalk-reopened';
-const wallTime = 2.6, layingBudget = 12;
+const wallTime = 2, layingBudget = 12;
 
 export type KeepResult = 'kept' | 'empty' | 'full' | 'failed' | 'busy';
 export interface Classroom {
   readonly strokes: readonly Stroke[];
   replay(letter: readonly Stroke[]): (() => void) | null;
-  wipe(): Promise<(() => void) | null>;
+  wipe(): Promise<boolean>;
+  undo(): void;
   keep(): Promise<KeepResult>;
   picture(): Promise<Blob | null>;
 }
 interface Room {
   canvas: HTMLCanvasElement; cursor: HTMLElement; speaker: Speaker; isOwn: boolean;
-  onOpen(): void; onDraw(): void; onFull(): void; onUnsaved(): void; onTrouble(message: string): void;
+  onOpen(): void; onDraw(): void; onFull(): void; onUnsaved(): void; onUndoable(isUndoable: boolean): void; onTrouble(message: string): void;
 }
 
-export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, onFull, onUnsaved, onTrouble }: Room): Classroom {
+export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, onFull, onUnsaved, onUndoable, onTrouble }: Room): Classroom {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('Chalk needs WebGL 2.');
 
@@ -37,10 +39,10 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   const sharpness = new Sharpness(sharpest, plainRatio), pixelBudget = isRoomy ? 3_200_000 : 2_200_000;
   const board = new ChalkBoard(gl, isRoomy), stage = new ChalkStage(gl, board, isRoomy), haptic = browserHaptics();
   const chalk = new Chalk(board, stage, new ChalkVoice(speaker, (event, strength) => { if (!speaker.isMuffled) haptic?.(event, strength); }));
-  const input = bindChalkInput(canvas, cursor, chalk, isActive => { restingFor = 0; if (isActive) stopReturning(); });
+  const input = bindChalkInput(canvas, cursor, chalk, isActive => { restingFor = 0; if (isActive) returning = 0; });
   const keeper = isOwn ? new Keeper(board, chalk.log, chalk.view, onUnsaved) : null, notes = new Notes();
   const parallel = gl.getExtension('KHR_parallel_shader_compile'), programs = [...board.programs, ...stage.everyProgram];
-  let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, reading: Reading | null = null;
+  let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, unwipe: (() => void) | null = null, isUndoable = false, isPictureHeld = false, reading: Reading | null = null;
   let isReady = false, isStopped = false, isMoving = false, last = 0, returning = 0, restingFor = 0, isOddFrame = false;
 
   function prepare() {
@@ -54,7 +56,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     onOpen();
   }
 
-  function hang({ slot, print }: Note) { if (slot !== null) { stage.showPrint(slot, print); stage.slates.hang(slot); } }
+  function hang({ slot, strokes }: Note) { if (slot !== null) { stage.showPrint(slot, printOf(strokes).print); stage.slates.hang(slot); } }
 
   function bringBack({ strokes, note, roll, pixels }: Kept, keeper: Keeper) {
     chalk.view.roll = roll;
@@ -93,28 +95,29 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     keeper?.startOver(); board.touched.clear();
   }
 
-  function stopReturning() { returning = 0; }
+  function stopReturning() { returning = 0; chalk.isVisiting = false; }
   function visitWall() {
-    chalk.view.showWall();
-    returning = wallTime;
+    chalk.view.showWall(stage.slates.reach);
+    returning = wallTime; chalk.isVisiting = true;
   }
 
   function returnWhenSeen(dt: number) {
     if (!returning) return;
     returning = Math.max(0, returning - dt);
-    if (!returning) chalk.view.showBoard();
+    if (!returning) { chalk.isVisiting = false; chalk.view.showBoard(); }
   }
 
   async function hangBoard(swapped?: Note): Promise<KeepResult> {
     const strokes = [...chalk.log.strokes];
+    unwipe = null;
     if (!strokes.length) return 'empty';
     const kept = notes.get(keeper?.note ?? null)?.slot ?? null, free = kept ?? notes.freeSlot, slot = free ?? swapped?.slot ?? null;
     if (slot === null) return 'full';
-    const region = regionOf(boundsOf(strokes)), note: Note = { id: keeper?.note ?? `${Date.now()}-${Math.random()}`, slot, strokes, print: board.print(region) };
+    const { print, region } = printOf(strokes), note: Note = { id: keeper?.note ?? `${Date.now()}-${Math.random()}`, slot, strokes };
     try { await notes.put(note, free === null ? swapped : undefined); } catch (error) { console.error(error); return 'failed'; }
     if (keeper) { keeper.note = null; clearBoard(); }
     if (free === null) return 'kept';
-    stage.showPrint(slot, note.print);
+    stage.showPrint(slot, print);
     stage.slates.rise(slot, inRoom(region, chalk.view.roll));
     return 'kept';
   }
@@ -131,9 +134,8 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       if (result === 'failed') return;
       stopReturning();
       input.setEnabled(false);
-      const [low, high] = boundsOf(note.strokes);
       chalk.view.show(...boundsOf(opening(note.strokes)), 12);
-      stage.slates.fall(slot, inRoom(regionOf([low, high]), chalk.view.goalRoll));
+      stage.slates.fall(slot, inRoom(printOf(note.strokes).region, chalk.view.goalRoll));
       while ((stage.slates.isFlying(slot) || chalk.view.isTurning) && !isStopped) await new Promise(requestAnimationFrame);
       keeper.note = note.id;
       await lay(note.strokes);
@@ -207,8 +209,21 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     if (reading?.isInstant) layQuickly();
     else { input.advance(dt); reading?.update(dt); chalk.update(dt); if (restingFor < settledAfter) easeWhenSlow(elapsed); else sharpness.pause(); }
     returnWhenSeen(dt);
-    chalk.show(dt);
+    if (!isPictureHeld) chalk.show(dt);
+    tellUndoable();
     keeper?.update(dt, chalk.isBusy || !!reading);
+  }
+
+  function tellUndoable() {
+    const isNow = !reading && !isMoving && (chalk.log.strokes.length > 0 || !!unwipe);
+    if (isNow !== isUndoable) onUndoable(isUndoable = isNow);
+  }
+
+  async function rebuild(strokes: Stroke[]) {
+    isPictureHeld = true;
+    clearBoard();
+    await lay(strokes);
+    isPictureHeld = false;
   }
 
   function tick(now: number) {
@@ -251,7 +266,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     },
 
     async wipe() {
-      if (!isFree()) return null;
+      if (!isFree()) return false;
       input.clear(); chalk.settle(); stopReturning();
       const strokes = [...chalk.log.strokes], note = notes.get(keeper?.note ?? null), held = chalk.chosen === eraserTool ? 0 : chalk.chosen;
       if (keeper) keeper.beingLaid = strokes;
@@ -264,14 +279,23 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       chalk.log.clear();
       if (keeper) { keeper.note = null; keeper.beingLaid = null; void keeper.saveWriting(); }
       if (note) await notes.remove(note).catch(() => {});
-      if (!strokes.length) return null;
-      return () => {
-        if (!isFree()) return;
+      if (!strokes.length) return false;
+      unwipe = () => {
         if (note) void notes.put(note).catch(() => {});
-        clearBoard();
         if (keeper) keeper.note = note?.id ?? null;
-        void lay(strokes);
+        void rebuild(strokes);
       };
+      return true;
+    },
+
+    undo() {
+      if (!isFree()) return;
+      input.clear(); chalk.settle();
+      const { strokes } = chalk.log;
+      if (strokes.length) { if (!chalk.undo()) void rebuild(strokes.slice(0, -1)); return; }
+      const restore = unwipe;
+      unwipe = null;
+      restore?.();
     },
 
     async keep() {
@@ -279,7 +303,8 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       input.clear(); chalk.settle(); isMoving = true;
       try {
         const result = await hangBoard();
-        if (result === 'kept' || result === 'empty' && notes.hung.length) visitWall();
+        if (result === 'kept') visitWall();
+        if (result === 'empty') { if (chalk.view.isWide) chalk.view.showBoard(); else chalk.view.showWall(stage.slates.reach); }
         return result;
       } finally { isMoving = false; }
     },

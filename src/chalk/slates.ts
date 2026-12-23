@@ -1,19 +1,21 @@
-import { brush, glsl } from './gl';
+import { brush } from './gl';
 import { layout, nearestTurn, smooth, type Pair, type Place } from './layout';
 import { sun, place } from './scene-shaders';
 import { around, blend, type Turn } from './vectors';
 
-export const slate = { width: 2.9, height: 2.1, thick: 0.06, border: 0.1, printWidth: 360, printHeight: 260, columns: 4, rows: 4 };
-export const slotCount = 16;
+export const slate = { width: 2.45, height: 1.77, thick: 0.06, border: 0.1, printWidth: 360, printHeight: 260, columns: 4, rows: 4 };
+const across = [2.55, -2.55, 5.2, -5.2, 7.85, -7.85, 10.5, -10.5], above = 7.95, below = -5.15;
+const spots: readonly Pair[] = [...across.map((x): Pair => [x, above]), ...across.filter(x => x < 7).map((x): Pair => [x, below])];
+export const slotCount = spots.length;
 export interface Region { low: Pair; high: Pair }
 export interface SlatePose { slot: number; place: Place; grow: number; turn: Turn; cover: number }
 
-const flightTime = 0.95, meltTime = 0.35, columns = [2.8, -2.8, 6.05, -6.05, 9.3, -9.3, 12.55, -12.55], heights = [7.95, -5.35];
+const flightTime = 0.95, meltTime = 0.35;
 const depth = layout.wallDepth + slate.thick;
 
 function restOf(slot: number): SlatePose {
   const tilt = (slot * 37 % 11 / 10 - 0.5) * 0.05;
-  return { slot, place: [columns[slot % columns.length], heights[Math.floor(slot / columns.length)], depth], grow: 1, cover: 1, turn: around([0, 0, 1], tilt) };
+  return { slot, place: [...spots[slot], depth], grow: 1, cover: 1, turn: around([0, 0, 1], tilt) };
 }
 
 export function inRoom({ low, high }: Region, roll: number): Region {
@@ -22,7 +24,7 @@ export function inRoom({ low, high }: Region, roll: number): Region {
 }
 
 export function regionOf([low, high]: [Pair, Pair]): Region {
-  const margin = 0.45, wide = Math.max(3.2, high[0] - low[0] + margin * 2, (high[1] - low[1] + margin * 2) * slate.width / slate.height), tall = wide * slate.height / slate.width;
+  const margin = 0.25, wide = Math.max(2.2, high[0] - low[0] + margin * 2, (high[1] - low[1] + margin * 2) * slate.width / slate.height), tall = wide * slate.height / slate.width;
   const x = (low[0] + high[0]) / 2, y = (low[1] + high[1]) / 2;
   return { low: [x - wide / 2, y - tall / 2], high: [x + wide / 2, y + tall / 2] };
 }
@@ -61,6 +63,8 @@ export class SlateWall {
     for (const [slot, flight] of this.flights) { flight.update(dt); if (flight.isOver && flight.isGoingUp) this.flights.delete(slot); else if (flight.isGone) this.takeAway(slot); }
   }
 
+  get reach() { return [...this.hung].reduce((reach, slot) => Math.max(reach, Math.abs(spots[slot][0])), 0) + slate.width / 2 + 0.5; }
+
   get poses() { return [...this.hung].map(slot => this.flights.get(slot)?.pose ?? restOf(slot)); }
 
   slotAt(eye: Place, way: Place): number | null {
@@ -72,17 +76,6 @@ export class SlateWall {
     return slot === undefined || this.flights.has(slot) ? null : slot;
   }
 }
-
-export const printBrush = brush('uniform sampler2D live;\nuniform vec4 region;\nuniform vec2 sheetSize;', `
-vec2 at = gl_FragCoord.xy / sheetSize, pixel = 1.0 / sheetSize;
-vec4 sum = vec4(0.0);
-for (int row = 0; row < 6; row++) for (int column = 0; column < 6; column++) {
-    vec2 spot = at + (vec2(column, row) - 2.5) / 6.0 * pixel;
-    vec2 world = mix(region.xy, region.zw, spot), uv = vec2(world.x + 11.0, 5.0 - world.y) / vec2(22.0, ${glsl(layout.loop)});
-    if (uv.x >= 0.0 && uv.x <= 1.0) sum += texture(live, uv);
-}
-sum /= 36.0;
-painted = clamp(sum, 0.0, 1.0);`);
 
 const decimal = (value: number) => value.toFixed(4);
 export const slateBrush = brush(`${sun}\nuniform sampler2D prints;`, `${place}

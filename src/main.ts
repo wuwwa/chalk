@@ -99,8 +99,12 @@ function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
 async function wipe(classroom: Classroom) {
   if (notice.isOffering && !classroom.strokes.length) return;
   notice.close();
-  const undo = await classroom.wipe();
-  if (undo) notice.offerUndo('Wiped', undo);
+  if (await classroom.wipe()) notice.offerUndo('Wiped', () => classroom.undo());
+}
+
+function undo(classroom: Classroom) {
+  if (notice.isOffering) notice.close();
+  classroom.undo();
 }
 
 let hasAskedToPersist = false;
@@ -114,7 +118,7 @@ function askToPersist() {
 async function keep(classroom: Classroom) {
   const result = await classroom.keep();
   if (result === 'busy') return;
-  if (result === 'empty') return sayNothingWritten();
+  if (result === 'empty') return;
   notice.say(keepNotices[result]);
   if (result === 'kept') askToPersist();
 }
@@ -126,11 +130,17 @@ async function open() {
   part('wipe').hidden = part('keep').hidden = !!letter;
   const classroom = openClassroom({
     canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => notice.close(), onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
+    onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
   });
   bindSound(speaker, isSoundOn);
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
   part('save').addEventListener('click', () => void savePicture(classroom));
+  part('undo').addEventListener('click', () => undo(classroom));
+  window.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.shiftKey) return;
+    event.preventDefault(); undo(classroom);
+  });
   part('wipe').addEventListener('click', () => void wipe(classroom));
   part('keep').addEventListener('click', () => void keep(classroom));
 }

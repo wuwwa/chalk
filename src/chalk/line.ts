@@ -36,12 +36,12 @@ export class ChalkLine {
 
   private crush(press: number) { return smooth(0.55, 1, press) * this.make.grit; }
   private width(press: number, gritty: number) {
-    return this.make.radius * (this.make.silk > 0 ? 0.34 + 0.60 * press + 0.36 * press * press : gritty);
+    return this.make.radius * (this.make.silk > 0 ? 0.17 + 1.13 * press * press : gritty);
   }
 
   get opening(): Dab {
     const { press, run, tip } = this;
-    return { start: tip, end: tip, press: 0.7 + 0.6 * press, run, width: this.width(press, 0.7 + 0.75 * press), crush: this.crush(press) };
+    return { start: tip, end: tip, press: 0.7 + 0.6 * press, run, width: this.width(press, 0.4 + 1.05 * press), crush: this.crush(press) };
   }
 
   get unfinished(): Pair | null { return this.make.silk > 0 && gap(this.goal, this.control) > 0.006 ? this.goal : null; }
@@ -49,7 +49,7 @@ export class ChalkLine {
   grind(force: number, shift: Pair): Dab {
     this.press = this.laidPress = force;
     this.run += 0.011;
-    return { start: this.tip, end: [this.tip[0] + shift[0], this.tip[1] + shift[1]], press: 0.6 + 0.6 * force, run: this.run, width: this.width(force, 0.55 + 1.15 * force), crush: this.crush(force) };
+    return { start: this.tip, end: [this.tip[0] + shift[0], this.tip[1] + shift[1]], press: 0.6 + 0.6 * force, run: this.run, width: this.width(force, 0.35 + 1.35 * force), crush: this.crush(force) };
   }
 
   follow(finger: Pair, pace: number, force: number, dt: number): Dab[] {
@@ -115,7 +115,7 @@ export class ChalkLine {
       const flat = (0.44 + 1.06 * press - 0.24 * press * press) * (1 - 0.46 * side);
       if (hop > 0) dabs.push({
         start: this.tip, end: next, press: flat * wobble * hop, run: this.run,
-        width: this.width(press, 0.50 + 1.05 * press) + make.radius * (2.0 + 1.6 * press) * side, crush: this.crush(press) * (1 - side),
+        width: this.width(press, 0.32 + 1.23 * press * press) + make.radius * (2.0 + 1.6 * press) * side, crush: this.crush(press) * (1 - side),
       });
       this.run += far; this.tip = next;
     }

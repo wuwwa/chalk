@@ -127,11 +127,11 @@ export class ChalkDust {
   wipe([x, y]: Pair, facing: number, [movedX, movedY]: Pair, dt: number) {
     const { random } = this, far = Math.hypot(movedX, movedY), c = Math.cos(facing), s = Math.sin(facing);
     if (far <= 0 || dt <= 0) return;
-    for (this.owed += far * 9; this.owed >= 1; this.owed--) {
+    for (this.owed += far * 5; this.owed >= 1; this.owed--) {
       const along = random.range(-0.5, 0.5);
       this.grain({ place: [x + c * along, y + s * along, 0.05], speed: [random.range(-0.5, 0.5), random.range(-1, 0.1), random.range(0.05, 0.5)], size: random.range(0.004, 0.009), life: random.range(0.6, 1.4), drag: random.range(3, 6), tint: felted });
     }
-    for (this.owedPuff += far * 1.6; this.owedPuff >= 1; this.owedPuff--) {
+    for (this.owedPuff += far * 0.8; this.owedPuff >= 1; this.owedPuff--) {
       const along = random.range(-0.5, 0.5);
       this.puff({ place: [x + c * along, y + s * along, 0.15], speed: [movedX / dt * 0.08, movedY / dt * 0.08 - 0.15, random.range(0.1, 0.4)], size: random.range(0.14, 0.26), growth: random.range(0.2, 0.4), life: random.range(1, 2.2), density: random.range(0.05, 0.12), tint: felted });
     }
