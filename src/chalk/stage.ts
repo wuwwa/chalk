@@ -8,6 +8,7 @@ import { furniture, lamp, lampShape } from './room-props';
 import { roomBakes, roomBrushes } from './room-shaders';
 import { sceneBrushes } from './scene-shaders';
 import { chalkStick, panel, roundedBox, type Shape } from './shape';
+import { shadowBrush, slate, slateBrush, SlateWall } from './slates';
 import type { ChalkPiece, ChalkStick } from './stick';
 import { between, cross, dot, minus, still, unit, type Turn } from './vectors';
 import type { ChalkView } from './view';
@@ -92,11 +93,15 @@ export interface Scene { sticks: ChalkStick[]; eraser: ChalkEraser; piece: Chalk
 
 export class ChalkStage {
   readonly lamps = lamp.pivots.map(pivot => new Lamp(pivot));
+  readonly slates = new SlateWall();
   isCalm = false;
   private readonly programs: Record<Solid, Program>;
   private readonly air: { grain: Program; puff: Program };
   private readonly baking: { planks: Program; shadows: Program };
   private readonly developing: Program;
+  private readonly hanging: { slate: Program; shadow: Program };
+  private readonly slateMeshes: { slate: Mesh; shadow: Mesh };
+  private readonly prints: WebGLTexture;
   private readonly meshes: Record<'panel' | 'ledge' | 'furniture' | 'lamp' | 'floor' | 'felt' | 'block', Mesh>;
   private readonly walls: Mesh[];
   private readonly stickMeshes: Mesh[];
@@ -117,6 +122,16 @@ export class ChalkStage {
     this.air = { grain: new Program(gl, airVertex, sceneBrushes.grain), puff: new Program(gl, airVertex, sceneBrushes.puff) };
     this.baking = { planks: new Program(gl, wholeSheet, roomBakes.planks), shadows: new Program(gl, wholeSheet, roomBakes.shadows) };
     this.developing = new Program(gl, wholeSheet, develop);
+    this.hanging = { slate: new Program(gl, solidVertex, slateBrush), shadow: new Program(gl, solidVertex, shadowBrush) };
+    const wide = slate.width / 2 + 0.45, tall = slate.height / 2 + 0.45;
+    this.slateMeshes = {
+      slate: this.mesh(roundedBox([slate.width / 2, slate.height / 2, slate.thick], 0.03, 4)),
+      shadow: this.mesh({ ...panel([[-wide, -tall, 0], [wide, -tall, 0], [wide, tall, 0], [-wide, tall, 0]]), skins: [-1, -1, 1, -1, 1, 1, -1, 1] }),
+    };
+    this.prints = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.prints);
+    gl.texStorage2D(gl.TEXTURE_2D, 4, gl.RGBA8, slate.printWidth * slate.columns, slate.printHeight * slate.rows);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     const { ledgeTop, ledgeDepth, ledgeHeight, frame, boardWidth, boardTop, floorHeight: low, ceilingHeight: high, wallDepth: back, eraserHalf } = layout;
     const half = boardWidth / 2 + frame, side = 16, top = boardTop + frame, foot = ledgeTop - 0.1;
     this.meshes = {
@@ -142,7 +157,7 @@ export class ChalkStage {
     this.blank = gl.createVertexArray();
   }
 
-  get everyProgram() { return [...Object.values(this.programs), ...Object.values(this.air), ...Object.values(this.baking), this.developing]; }
+  get everyProgram() { return [...Object.values(this.programs), ...Object.values(this.air), ...Object.values(this.baking), this.developing, ...Object.values(this.hanging)]; }
 
   bakeRoom() {
     const { gl } = this;
@@ -173,6 +188,13 @@ export class ChalkStage {
     this.film = { frame, colour, depth, photo: makeSheet(gl, gl.SRGB8_ALPHA8, width, height) };
   }
 
+  showPrint(slot: number, print: Uint8Array) {
+    const { gl } = this, { printWidth, printHeight, columns } = slate;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.prints);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, slot % columns * printWidth, Math.floor(slot / columns) * printHeight, printWidth, printHeight, gl.RGBA, gl.UNSIGNED_BYTE, print);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
   nudgeLamp(eye: Place, way: Place) { return this.lamps.some(each => each.nudge(eye, way)); }
 
   knock(power: number) {
@@ -184,6 +206,7 @@ export class ChalkStage {
     const { gl, film } = this;
     if (!film) return;
     this.settleKick(Math.min(scene.dt, 1 / 60));
+    this.slates.update(scene.dt);
     this.lamps.forEach(each => each.update(Math.min(scene.dt, 1 / 30)));
     this.gather(scene.dust, scene.time);
     gl.bindFramebuffer(gl.FRAMEBUFFER, film.frame); gl.viewport(0, 0, this.width, this.height);
@@ -191,6 +214,7 @@ export class ChalkStage {
     gl.clearColor(0.006, 0.006, 0.005, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.drawTools(scene);
     this.drawRoom(scene);
+    this.drawSlates(scene);
     this.drawAir(scene);
     gl.bindVertexArray(this.blank);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, film.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, film.photo.frame);
@@ -205,9 +229,10 @@ export class ChalkStage {
     this.dropFilm();
     this.everyProgram.forEach(program => program.dispose());
     [this.planks, this.shadows].forEach(sheet => dropSheet(gl, sheet));
-    for (const { form, buffers } of [...Object.values(this.meshes), ...this.walls, ...this.stickMeshes, this.grains.mesh, this.puffs.mesh]) {
+    for (const { form, buffers } of [...Object.values(this.meshes), ...this.walls, ...this.stickMeshes, ...Object.values(this.slateMeshes), this.grains.mesh, this.puffs.mesh]) {
       gl.deleteVertexArray(form); buffers.forEach(buffer => gl.deleteBuffer(buffer));
     }
+    gl.deleteTexture(this.prints);
     gl.deleteVertexArray(this.blank);
   }
 
@@ -297,6 +322,18 @@ export class ChalkStage {
     const things = this.light(props, scene);
     this.draw(things, this.meshes.furniture);
     this.lamps.forEach(each => this.draw(things, this.meshes.lamp, { origin: each.pivot, turn: each.turn }));
+  }
+
+  private drawSlates(scene: Scene) {
+    const { gl } = this, { poses } = this.slates;
+    if (!poses.length) return;
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    const shadows = this.light(this.hanging.shadow, scene);
+    for (const { place: [x, y, z], grow, cover } of poses) if (z < 0.05) this.draw(shadows, this.slateMeshes.shadow, { origin: [x + 0.10, y - 0.10, layout.wallDepth + 0.01], grow: [grow, grow, 1] }, [0, 0, 0, cover]);
+    gl.depthMask(true);
+    const slates = this.light(this.hanging.slate, scene).sheet('prints', 0, this.prints);
+    for (const { slot, place, grow, turn, cover } of poses) this.draw(slates, this.slateMeshes.slate, { origin: place, turn, grow: [grow, grow, 1] }, [slot, 0, 0, cover]);
+    gl.disable(gl.BLEND);
   }
 
   private drawAir(scene: Scene) {

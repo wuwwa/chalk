@@ -50,7 +50,7 @@ class Hand {
       const end = plus(line[index + 1], drift(run));
       const weight = press * (1.08 - 0.30 * index / Math.max(1, line.length - 1) + 0.13 * Math.sin(run * 5.1 + phase));
       const level = clamp(weight, 0, 1), blue = yellow ? 255 : 0;
-      const [red, green] = trace === 'fresh' ? [level, 0] : trace === 'pale' ? [level * 0.50, level * 0.85] : [0, level];
+      const [red, green] = trace === 'fresh' ? [level * 0.30, level] : trace === 'pale' ? [level * 0.18, level * 0.95] : [0, level * 0.9];
       this.ink.strokeStyle = `rgb(${red * 255} ${green * 255} ${blue})`;
       this.ink.lineWidth = width * (0.86 + 0.22 * weight + 0.10 * Math.sin(run * 9 + phase));
       this.ink.beginPath(); this.ink.moveTo(...start); this.ink.lineTo(...end); this.ink.stroke();
@@ -117,9 +117,9 @@ function writeSums(hand: Hand) {
   hand.write('623', [-6.45, 1.72], { size: 0.56, press: 0.9 });
   hand.write('7 x 6 = 42', [-4.7, 3.0], { size: 0.5, press: 0.85 });
   hand.write('8 x 6 = 48', [-4.75, 2.1], { size: 0.5, press: 0.85 });
-  hand.write('9 x 7 =', [-6.6, 0.0], { size: 0.56, press: 0.95 });
+  hand.write('9 x 7 =', [-6.6, 0.0], { size: 0.56, press: 0.7, trace: 'ghost' });
   hand.write('62', [-4.2, 0.0], { size: 0.56, press: 0.95, trace: 'ghost' });
-  hand.write('63', [-4.12, 0.05], { size: 0.6, press: 0.98, yellow: true });
+  hand.write('63', [-4.12, 0.05], { size: 0.6, press: 0.8, trace: 'ghost', yellow: true });
   hand.write('144 : 12', [-6.8, -1.35], { size: 0.52, press: 0.85 });
   hand.write('= 12', [-4.3, -1.35], { size: 0.52, press: 0.85 });
   hand.write('56 - 19', [-6.3, -2.45], { size: 0.5, press: 0.7, trace: 'ghost' });
@@ -188,17 +188,13 @@ export function lessonInk() {
   return canvas;
 }
 
-const spared: readonly [low: Pair, high: Pair][] = [
-  [[-10.9, 3.72], [-7.7, 5]], [[-4.75, -0.35], [-2.75, 0.75]], [[8.75, 1.75], [11, 3.65]], [[7.2, -2.9], [11, -1.75]], [[4.55, -2.5], [7.1, 0.25]],
-];
 const stations: readonly Pair[] = [[-10.6, 1.0], [-8.4, 1.1], [-6.2, 0.85], [-4.0, 1.0], [-1.9, 1.3], [0.2, 1.4], [2.2, 1.2], [4.6, 1.15], [6.9, 0.95], [9.2, 1.0], [11.2, 1.0]];
 
 function arcs([px, py]: Pair, radius: number, from: number, to: number, bite: number): Sweep[] {
   const steps = Math.max(4, Math.floor(radius * Math.abs(to - from) / 0.6)), pieces: Pair[][] = [[]];
   for (let step = 0; step <= steps; step++) {
     const angle = from + (to - from) * step / steps, x = px + Math.sin(angle) * radius, y = py + Math.cos(angle) * radius;
-    const isSpared = spared.some(([low, high]) => x > low[0] - 0.35 && y > low[1] - 0.35 && x < high[0] + 0.35 && y < high[1] + 0.35);
-    if (isSpared || y > layout.boardTop || y < layout.ledgeTop || Math.abs(x) > 11.2) pieces.push([]);
+    if (y > layout.boardTop || y < layout.ledgeTop || Math.abs(x) > 11.2) pieces.push([]);
     else pieces[pieces.length - 1].push([x, y]);
   }
   return pieces.filter(path => path.length > 1).map(path => {

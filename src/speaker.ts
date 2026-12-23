@@ -5,6 +5,7 @@ const level = 0.45, fade = 0.02;
 const wakingEvents = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const;
 
 export class Speaker {
+  isMuffled = false;
   private context: AudioContext | null = null;
   private gain: GainNode | null = null;
   private node: AudioWorkletNode | null = null;
@@ -16,7 +17,7 @@ export class Speaker {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.hush(); }, { signal });
   }
 
-  send(message: SoundMessage) { if (this.isEnabled && this.context?.state === 'running') this.node?.port.postMessage(message); }
+  send(message: SoundMessage) { if (this.isEnabled && !this.isMuffled && this.context?.state === 'running') this.node?.port.postMessage(message); }
   hush() { this.node?.port.postMessage({ hush: true } satisfies SoundMessage); }
 
   setEnabled(isEnabled: boolean) {

@@ -74,28 +74,31 @@ async function receivedLetter(): Promise<Stroke[] | null> {
 }
 
 function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
-  const play = part<HTMLButtonElement>('play');
+  const play = part<HTMLButtonElement>('play'), again = part('again'), start = () => { play.hidden = true; again.hidden = false; classroom.replay(letter); };
   part('mine').hidden = play.hidden = false;
-  play.addEventListener('click', () => { play.hidden = true; canvas.focus({ preventScroll: true }); classroom.read(letter); });
+  play.addEventListener('click', start); again.addEventListener('click', start);
 }
 
-async function startAgain(classroom: Classroom, letter: readonly Stroke[] | null) {
-  const hadWriting = classroom.strokes.length > 0;
-  await classroom.startAgain();
-  if (letter) { part('play').hidden = true; classroom.read(letter); }
-  else if (hadWriting) notice.offerUndo('Board cleared', () => void classroom.undo(), () => classroom.forget());
+async function wipe(classroom: Classroom) {
+  notice.close();
+  const undo = await classroom.wipe();
+  if (undo) notice.offerUndo('Wiped', undo);
 }
+
+const keepNotices = { kept: 'Kept', empty: 'Nothing written yet', full: 'The wall is full', failed: 'Could not keep this' };
 
 async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
+  for (const id of ['wipe', 'keep']) part(id).hidden = !!letter;
   const classroom = openClassroom({
-    canvas, cursor: part('cursor'), speaker, isKept: !letter, onTrouble: showTrouble, onDraw: () => notice.close(),
+    canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: showTrouble, onDraw: () => notice.close(), onFull: () => notice.say(keepNotices.full),
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
   });
   bindSound(speaker, isSoundOn);
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
   part('save').addEventListener('click', () => void savePicture(classroom));
-  part('again').addEventListener('click', () => void startAgain(classroom, letter));
+  part('wipe').addEventListener('click', () => void wipe(classroom));
+  part('keep').addEventListener('click', () => void classroom.keep().then(result => notice.say(keepNotices[result])));
 }
 
 trouble.querySelector('button')!.addEventListener('click', () => location.reload());

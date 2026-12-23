@@ -1,8 +1,9 @@
-import type { Chalk } from './chalk/chalk';
-import type { Pair } from './chalk/layout';
+import { eraserTool, type Chalk } from './chalk/chalk';
+import { onBoard, type Pair } from './chalk/layout';
+import type { ChalkView } from './chalk/view';
 import type { Stroke, Touch } from './chalk/strokes';
 
-const settling = 0.7, shortestPause = 0.1, usualPause = 0.45, landing = 0.07, lifting = 0.03, longest = 40, fastest = 4, hurried = 8;
+const settling = 0.7, shortestPause = 0.1, usualPause = 0.45, landing = 0.07, lifting = 0.03, longest = 40, fastest = 4, hurried = 8, instant = 40;
 const between = (from: Touch, to: Touch, share: number): Pair => [
   from.place[0] + (to.place[0] - from.place[0]) * share, from.place[1] + (to.place[1] - from.place[1]) * share,
 ];
@@ -16,17 +17,19 @@ export class Reading {
   private phase: 'pausing' | 'landing' | 'writing' | 'lifting' = 'pausing';
   private readonly tempo: number;
   private isHurried = false;
+  isInstant = false;
 
-  constructor(private readonly chalk: Chalk, readonly strokes: readonly Stroke[], private readonly onOver: () => void) {
+  constructor(private readonly chalk: Chalk, readonly strokes: readonly Stroke[], readonly movesView: boolean, private readonly onOver: () => void) {
     const total = strokes.reduce((sum, stroke) => sum + this.pauseOf(stroke) + stroke.touches.reduce((time, touch) => time + touch.after, 0), 0);
     this.tempo = Math.min(fastest, Math.max(1, total / longest));
     chalk.interrupted = () => { this.isHurried = true; };
-    chalk.view.show(...boundsOf(strokes), 12);
+    chalk.isViewHeld = !movesView;
+    if (movesView) chalk.view.show(...boundsOf(strokes), 12); else this.wait = 0;
   }
 
   update(dt: number) {
     if (this.isOver) return;
-    const pace = this.tempo * (this.isHurried ? hurried : 1), { chalk } = this;
+    const pace = this.isInstant ? instant : this.tempo * (this.isHurried ? hurried : 1), { chalk } = this;
     chalk.tempo = pace;
     if (this.phase === 'writing') return this.write(dt * pace);
     this.wait -= this.phase === 'pausing' ? dt * pace : dt;
@@ -43,7 +46,7 @@ export class Reading {
     if (!stroke) return this.finish();
     this.phase = 'pausing';
     this.wait = this.pauseOf(stroke);
-    if (this.chalk.view.turnTo(stroke.touches[0].place)) this.wait = settling;
+    if (this.movesView && this.chalk.view.turnTo(stroke.touches[0].place)) this.wait = settling;
   }
 
   private start() {
@@ -77,8 +80,8 @@ export class Reading {
 
   private finish() {
     this.isOver = true;
-    this.chalk.interrupted = null; this.chalk.tempo = 1;
-    this.chalk.view.show(...boundsOf(this.strokes), Infinity);
+    this.chalk.interrupted = null; this.chalk.tempo = 1; this.chalk.isViewHeld = false;
+    if (this.movesView) this.chalk.view.show(...boundsOf(this.strokes), Infinity);
     this.onOver();
   }
 }
@@ -89,4 +92,25 @@ export function boundsOf(strokes: readonly Stroke[]): [low: Pair, high: Pair] {
     low[axis] = Math.min(low[axis], place[axis]); high[axis] = Math.max(high[axis], place[axis]);
   }
   return [low, high];
+}
+
+const sweepPace = 40, longestSweep = 3.2, rowGap = 0.62, rowReach = 0.5, swingSteps = 16;
+
+function swing([fromX, fromY]: Pair, [toX, toY]: Pair, bow: number, pace: number): Touch[] {
+  const far = Math.hypot(toX - fromX, toY - fromY);
+  return Array.from({ length: swingSteps }, (_, step) => {
+    const share = (step + 1) / swingSteps, haste = 0.45 + 0.85 * Math.sin((step + 0.5) / swingSteps * Math.PI);
+    return { place: onBoard([fromX + (toX - fromX) * share, fromY + (toY - fromY) * share + bow * Math.sin(share * Math.PI)], 0.2), press: 0.5, after: far / swingSteps / pace / haste };
+  });
+}
+
+export function sweepOf(view: ChalkView, strokes: readonly Stroke[]): Stroke {
+  const seen: [Pair, Pair] = [view.spot([-view.aspect, -1]), view.spot([view.aspect, 1])], [low, high] = strokes.length ? boundsOf(strokes) : seen;
+  const [left, bottom] = onBoard([Math.min(seen[0][0], low[0] - rowReach), Math.min(seen[0][1], low[1] - rowReach)], rowReach);
+  const [right, top] = onBoard([Math.max(seen[1][0], high[0] + rowReach), Math.max(seen[1][1], high[1] + rowReach)], rowReach);
+  const rows = Math.max(1, Math.ceil((top - bottom) / rowGap)), pace = Math.max(sweepPace, (right - left) * rows / longestSweep);
+  const uneven = (row: number) => 0.16 * Math.sin(row * 2.4 + left);
+  const turns = Array.from({ length: rows + 2 }, (_, row): Pair => onBoard([row % 2 ? right - Math.abs(uneven(row)) : left + Math.abs(uneven(row)), top + (bottom - top) * Math.min(1, row / rows) + uneven(row)], 0.2));
+  const touches = turns.slice(1).flatMap((turn, row) => swing(turns[row], turn, 0.42 + uneven(row * 3), pace));
+  return { tool: eraserTool, pause: 0, touches: [{ place: turns[0], press: 0.5, after: 0 }, ...touches] };
 }

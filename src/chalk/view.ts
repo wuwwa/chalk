@@ -1,7 +1,7 @@
 import { clamp, gap, layout, smooth, toward, type Pair, type Place } from './layout';
 import { add, cross, minus, times, unit } from './vectors';
 
-const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, widest = layout.boardWidth + 2.4;
+const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, widest = layout.boardWidth + 2.4;
 
 export class ChalkView {
   centre: Pair = [0, 0];
@@ -87,6 +87,8 @@ export class ChalkView {
     const margin = 1.2, height = clamp((high[0] - low[0] + margin * 2) / this.aspect, layout.viewHeight, Math.min(most, this.tallest));
     this.turn([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2], height);
   }
+  showWall() { this.turn([0, 0], this.tallest); }
+  showBoard() { this.turn([this.centre[0], 0], layout.viewHeight); }
   turnTo(place: Pair) {
     if (Math.max(...this.share(place).map(Math.abs)) < 0.8) return false;
     this.turn([place[0] + this.height * this.aspect * 0.25, this.centre[1]], this.height);
@@ -105,7 +107,7 @@ export class ChalkView {
     const low = layout.ledgeTop - 1.45 + height / 2, high = layout.boardTop + 0.75 - height / 2, level = (low + high) / 2;
     return low < high ? { low: [-across, low], high: [across, high] } : { low: [-across, level], high: [across, level] };
   }
-  private get tallest() { return Math.min(farthest, Math.max(layout.viewHeight, widest / this.aspect)); }
+  private get tallest() { return Math.min(farthest, Math.max(layout.viewHeight, widest / this.aspect, wallHeight)); }
 
   update(dt: number) {
     if (dt <= 0) return;

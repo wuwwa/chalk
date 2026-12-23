@@ -1,0 +1,107 @@
+import { brush } from './gl';
+import { layout, smooth, type Pair, type Place } from './layout';
+import { sun, place } from './scene-shaders';
+import { around, blend, type Turn } from './vectors';
+
+export const slate = { width: 2.9, height: 2.1, thick: 0.06, border: 0.1, printWidth: 360, printHeight: 260, columns: 4, rows: 4 };
+export const slotCount = 16;
+export interface Region { low: Pair; high: Pair }
+export interface SlatePose { slot: number; place: Place; grow: number; turn: Turn; cover: number }
+
+const flightTime = 0.95, meltTime = 0.35, columns = [2.8, -2.8, 6.05, -6.05, 9.3, -9.3, 12.55, -12.55], heights = [7.95, -5.35];
+const depth = layout.wallDepth + slate.thick;
+
+function restOf(slot: number): SlatePose {
+  const tilt = (slot * 37 % 11 / 10 - 0.5) * 0.05;
+  return { slot, place: [columns[slot % columns.length], heights[Math.floor(slot / columns.length)], depth], grow: 1, cover: 1, turn: around([0, 0, 1], tilt) };
+}
+
+export function regionOf([low, high]: [Pair, Pair]): Region {
+  const margin = 0.45, wide = Math.max(3.2, high[0] - low[0] + margin * 2, (high[1] - low[1] + margin * 2) * slate.width / slate.height), tall = wide * slate.height / slate.width;
+  const x = (low[0] + high[0]) / 2, y = (low[1] + high[1]) / 2;
+  return { low: [x - wide / 2, y - tall / 2], high: [x + wide / 2, y + tall / 2] };
+}
+
+const blendTurn = ([, , z, w]: Turn, share: number): Turn => around([0, 0, 1], 2 * Math.atan2(z, w) * share);
+
+class Flight {
+  private clock = 0;
+  private melted: number | null = null;
+  constructor(private readonly slot: number, private readonly region: Region, readonly isGoingUp: boolean) {}
+  update(dt: number) { this.clock += dt; if (this.melted !== null) this.melted += dt; }
+  melt() { this.melted ??= 0; }
+  get isGone() { return this.melted !== null && this.melted >= meltTime; }
+  get isOver() { return this.clock >= flightTime; }
+  get pose(): SlatePose {
+    const { low, high } = this.region, rest = restOf(this.slot), share = smooth(0, flightTime, this.clock), t = this.isGoingUp ? share : 1 - share;
+    const place = blend([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, slate.thick * 1.5], rest.place, t), grow = (high[0] - low[0]) / slate.width;
+    place[2] += 1.6 * 4 * t * (1 - t);
+    return { slot: this.slot, place, grow: grow + (1 - grow) * t, turn: blendTurn(rest.turn, t), cover: 1 - smooth(0, meltTime, this.melted ?? 0) };
+  }
+}
+
+export class SlateWall {
+  private readonly hung = new Set<number>();
+  private readonly flights = new Map<number, Flight>();
+
+  hang(slot: number) { this.hung.add(slot); }
+  takeAway(slot: number) { this.hung.delete(slot); this.flights.delete(slot); }
+  rise(slot: number, region: Region) { this.hung.add(slot); this.flights.set(slot, new Flight(slot, region, true)); }
+  fall(slot: number, region: Region) { this.flights.set(slot, new Flight(slot, region, false)); }
+  melt(slot: number) { this.flights.get(slot)?.melt(); }
+  isFlying(slot: number) { const flight = this.flights.get(slot); return !!flight && !flight.isOver; }
+
+  update(dt: number) {
+    for (const [slot, flight] of this.flights) { flight.update(dt); if (flight.isOver && flight.isGoingUp) this.flights.delete(slot); else if (flight.isGone) this.takeAway(slot); }
+  }
+
+  get poses() { return [...this.hung].map(slot => this.flights.get(slot)?.pose ?? restOf(slot)); }
+
+  slotAt(eye: Place, way: Place): number | null {
+    const far = (depth - eye[2]) / Math.min(way[2], -0.001), x = eye[0] + way[0] * far, y = eye[1] + way[1] * far;
+    const slot = [...this.hung].find(each => {
+      const { place: [sx, sy] } = restOf(each);
+      return Math.abs(x - sx) < slate.width / 2 + 0.12 && Math.abs(y - sy) < slate.height / 2 + 0.12;
+    });
+    return slot === undefined || this.flights.has(slot) ? null : slot;
+  }
+}
+
+export const printBrush = brush('uniform sampler2D live;\nuniform vec4 region;\nuniform vec2 sheetSize;', `
+vec2 at = gl_FragCoord.xy / sheetSize, pixel = 1.0 / sheetSize;
+vec4 sum = vec4(0.0);
+for (int row = 0; row < 6; row++) for (int column = 0; column < 6; column++) {
+    vec2 spot = at + (vec2(column, row) - 2.5) / 6.0 * pixel;
+    vec2 world = mix(region.xy, region.zw, spot), uv = vec2(world.x + 11.0, 5.0 - world.y) / vec2(22.0, 8.0);
+    if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0) sum += texture(live, uv);
+}
+sum /= 36.0;
+painted = clamp(sum, 0.0, 1.0);`);
+
+const decimal = (value: number) => value.toFixed(4);
+export const slateBrush = brush(`${sun}\nuniform sampler2D prints;`, `${place}
+float light = ck_sun(p, time) * smoothstep(-6.5, -6.2, p.y + p.x * 0.17);
+vec2 size = vec2(${decimal(slate.width)}, ${decimal(slate.height)}), inside = skinPlace * size, rim = min(inside, size - inside);
+float edge = min(rim.x, rim.y), front = smoothstep(0.8, 0.95, n.z);
+bool isUpright = rim.x < rim.y;
+vec2 with = isUpright ? inside : inside.yx;
+float grain = ck_noise(vec2(with.x * 34.0, with.y * 2.0) + tint.x) * 0.6 + ck_noise(vec2(with.x * 95.0, with.y * 6.0)) * 0.4;
+vec3 wood = mix(vec3(0.19, 0.095, 0.042), vec3(0.36, 0.205, 0.10), grain);
+vec3 lit = wood * (ck_shade * (1.0 + 0.5 * n.y) + ck_sunlight * light);
+if (front > 0.5 && edge > ${decimal(slate.border)}) {
+    vec2 face = (inside - ${decimal(slate.border)}) / (size - 2.0 * ${decimal(slate.border)});
+    vec2 cell = vec2(mod(tint.x, ${decimal(slate.columns)}), floor(tint.x / ${decimal(slate.columns)}));
+    vec2 grid = vec2(${decimal(slate.columns)}, ${decimal(slate.rows)}), hem = 1.5 / vec2(${decimal(slate.printWidth)}, ${decimal(slate.printHeight)});
+    vec4 chalk = texture(prints, (cell + clamp(face, hem, 1.0 - hem)) / grid);
+    float cover = saturate(chalk.a * 1.25);
+    vec3 stone = vec3(0.050, 0.054, 0.040) * (0.8 + 0.4 * ck_noise(inside * 3.0 + tint.x));
+    vec3 powder = chalk.rgb / max(chalk.a, 0.001);
+    lit = mix(stone * (ck_shade + ck_sunlight * light), powder * (ck_shade * 1.9 + ck_sunlight * light * 0.85), cover);
+    lit *= 0.6 + 0.4 * smoothstep(0.0, 0.07, edge - ${decimal(slate.border)});
+}
+painted = vec4(ck_finish(lit, lens), 1.0) * tint.w;`);
+
+export const shadowBrush = brush(sun, `${place}
+vec2 size = vec2(${decimal(slate.width)}, ${decimal(slate.height)}) * 0.5, off = abs(skinPlace) * (size + 0.45) - size;
+float outside = length(max(off, 0.0)) + min(max(off.x, off.y), 0.0);
+painted = vec4(vec3(0.0), tint.w * 0.42 * smoothstep(0.42, -0.10, outside));`);
