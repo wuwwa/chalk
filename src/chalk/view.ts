@@ -143,7 +143,7 @@ export class ChalkView {
   }
 
   rollFor(low: number, high: number, height = this.height, ease = 0.4) {
-    const floor = layout.ledgeTop + 0.3, ceiling = Math.min(layout.boardTop - layout.roller - 0.05, this.levelAt(height) + height / 2 - 0.4);
+    const floor = layout.ledgeTop + 0.6, ceiling = Math.min(layout.boardTop - layout.roller - 0.05, this.levelAt(height) + height / 2 - 0.4);
     const middle = nearestTurn((low + high) / 2, this.roll + (floor + ceiling) / 2), half = (high - low) / 2, slack = ((ceiling - floor) / 2 - half) * ease;
     const best = middle - (floor + ceiling) / 2;
     return slack > 0 ? clamp(this.roll, best - slack, best + slack) : best;
