@@ -2,6 +2,7 @@ import { openClassroom, type Classroom } from './classroom';
 import type { Stroke } from './chalk/strokes';
 import { hasLetter, linkTo, openLetter } from './letter';
 import { Notice } from './notice';
+import { keepForOffline } from './offline';
 import { Speaker } from './speaker';
 
 const soundKey = 'chalk-sound';
@@ -11,9 +12,21 @@ const canvas = part<HTMLCanvasElement>('board'), sound = part<HTMLButtonElement>
 function remembered() { try { return localStorage.getItem(soundKey) !== 'off'; } catch { return true; } }
 function remember(isOn: boolean) { try { localStorage.setItem(soundKey, isOn ? 'on' : 'off'); } catch { return; } }
 
-function showTrouble(message: string) {
-  trouble.querySelector('p')!.textContent = message;
+function showTrouble(label: string) {
+  for (const other of document.body.children) if (other !== trouble) (other as HTMLElement).inert = true;
   trouble.hidden = false;
+  trouble.querySelector('p')!.textContent = label;
+  trouble.focus();
+}
+
+function hasStopped(message: string) {
+  console.error(message);
+  showTrouble('Chalk stopped');
+}
+
+function hasNotStarted(error: unknown) {
+  console.error(error);
+  showTrouble(canvas.getContext('webgl2') ? 'Chalk stopped' : 'Needs WebGL 2');
 }
 
 function bindSound(speaker: Speaker, isOn: boolean) {
@@ -33,7 +46,7 @@ async function savePicture(classroom: Classroom) {
   setTimeout(() => URL.revokeObjectURL(address), 10_000);
 }
 
-const notice = new Notice(part('notice'));
+const notice = new Notice(part('notice'), canvas);
 
 async function copyLink(link: Promise<string>) {
   const text = link.then(address => new Blob([address], { type: 'text/plain' }));
@@ -76,7 +89,9 @@ async function receivedLetter(): Promise<Stroke[] | null> {
 function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
   const play = part<HTMLButtonElement>('play'), again = part('again'), start = () => { play.hidden = true; again.hidden = false; classroom.replay(letter); };
   part('mine').hidden = play.hidden = false;
-  play.addEventListener('click', start); again.addEventListener('click', start);
+  play.addEventListener('click', () => { start(); canvas.focus({ preventScroll: true }); });
+  again.addEventListener('click', start);
+  play.focus();
 }
 
 async function wipe(classroom: Classroom) {
@@ -85,22 +100,37 @@ async function wipe(classroom: Classroom) {
   if (undo) notice.offerUndo('Wiped', undo);
 }
 
+let hasAskedToPersist = false;
+
+function askToPersist() {
+  if (hasAskedToPersist) return;
+  hasAskedToPersist = true;
+  void navigator.storage?.persist?.().catch(() => {});
+}
+
+async function keep(classroom: Classroom) {
+  const result = await classroom.keep();
+  notice.say(keepNotices[result]);
+  if (result === 'kept') askToPersist();
+}
+
 const keepNotices = { kept: 'Kept', empty: 'Nothing written yet', full: 'The wall is full', failed: 'Could not keep this' };
 
 async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
   for (const id of ['wipe', 'keep']) part(id).hidden = !!letter;
   const classroom = openClassroom({
-    canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: showTrouble, onDraw: () => notice.close(), onFull: () => notice.say(keepNotices.full),
+    canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => notice.close(), onFull: () => notice.say(keepNotices.full),
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
   });
   bindSound(speaker, isSoundOn);
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
   part('save').addEventListener('click', () => void savePicture(classroom));
   part('wipe').addEventListener('click', () => void wipe(classroom));
-  part('keep').addEventListener('click', () => void classroom.keep().then(result => notice.say(keepNotices[result])));
+  part('keep').addEventListener('click', () => void keep(classroom));
 }
 
 trouble.querySelector('button')!.addEventListener('click', () => location.reload());
 window.addEventListener('hashchange', () => location.reload());
-open().catch(error => showTrouble(error instanceof Error ? error.message : 'Chalk could not start.'));
+open().catch(hasNotStarted);
+keepForOffline();
