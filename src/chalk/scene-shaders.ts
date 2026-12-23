@@ -14,8 +14,8 @@ in vec4 tint;
 
 export const sun = scene + `const vec2 ck_shift = vec2(2.4, -0.2);
 const vec3 ck_toSun = vec3(-0.9213, 0.0768, 0.3839);
-const vec3 ck_sunlight = vec3(1.62, 1.23, 0.69);
-const vec3 ck_shade = vec3(0.200, 0.188, 0.158);
+const vec3 ck_sunlight = vec3(2.10, 1.25, 0.52);
+const vec3 ck_shade = vec3(0.184, 0.200, 0.206);
 float ck_hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float ck_noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -112,17 +112,17 @@ float bump = texture(ground, half1 * (uv - toward * step1)).r - texture(ground, 
 float near = smoothstep(0.0046, 0.0014, wide);
 float fine = 0.5;
 if (near > 0.0) fine = mix(0.5, ck_noise(vec2(p.x, along) * 330.0) * 0.6 + ck_noise(vec2(p.x, along) * 170.0 + 9.0) * 0.4, near);
-vec3 slate = vec3(0.0615, 0.0650, 0.0430) * (0.78 + 0.34 * dirt.g) * (0.95 + 0.10 * dirt.r) * (0.88 + 0.24 * fine);
+vec3 slate = vec3(0.0465, 0.0530, 0.0460) * (0.78 + 0.34 * dirt.g) * (0.95 + 0.10 * dirt.r) * (0.88 + 0.24 * fine);
 float film = smoothstep(0.30, 0.74, dirt.b);
 float greyest = smoothstep(-5.5, -9.5, p.x) * 0.030 + 0.016 * smoothstep(3.2, 0.5, abs(p.x));
-slate = mix(slate, vec3(0.50, 0.47, 0.39), 0.006 + greyest + 0.105 * film + 0.09 * dirt.a);
+slate = mix(slate, vec3(0.50, 0.47, 0.39), 0.003 + 0.6 * greyest + 0.060 * film + 0.055 * dirt.a);
 vec3 slateLit = slate * (ck_shade * 0.92 + ck_sunlight * light * (1.0 + 0.06 * bump) * (1.0 - 0.35 * saturate(ahead - chalk.a)));
 float cover = saturate(chalk.a);
 cover = saturate(cover + (fine - 0.5) * 3.2 * cover * (1.0 - cover));
 vec3 powder = chalk.rgb / max(chalk.a, 0.0001) * (0.90 + 0.20 * fine);
 float brightest = max(powder.r, max(powder.g, powder.b)), vivid = 1.0 - min(powder.r, min(powder.g, powder.b)) / max(brightest, 0.001);
 float tilt = behind - ahead;
-vec3 powderLit = powder * (ck_shade * (1.45 + 0.55 * vivid) + ck_sunlight * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
+vec3 powderLit = powder * (ck_shade * (mix(1.35, 3.1, smoothstep(0.25, 0.75, cover)) + 0.7 * vivid) + ck_sunlight * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
 vec3 lit = mix(slateLit, powderLit, cover);
 float joint = along - 5.0 - ${glsl(layout.section)} * round((along - 5.0) / ${glsl(layout.section)}) + 0.006 * (ck_noise(vec2(p.x * 2.6, 5.0)) - 0.5);
 float fold = smoothstep(0.075 + wide, 0.070, abs(joint));

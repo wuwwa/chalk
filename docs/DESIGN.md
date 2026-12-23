@@ -29,8 +29,8 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - The chosen tool stays in the hand until another is picked. It follows a mouse or pen over the board and rests after 3 still
   seconds.
 - Hidden replays (undo, taking a note down, a wipe's end) use spare tools, so the ones on show never jump.
-- Writing passes straight through the buttons: a press that moves, or one that lands mid-word, is chalk. They fade while
-  writing. A lone tap beside a button leaves no mark.
+- Nothing sits on the board. The buttons are plain words on the wall under the ledge, and a drag that starts on one pulls
+  the board, like the rest of that wall. Sound is struck through when it is off.
 - A thumb parked at the edge of a phone is not a finger.
 - Tapping the eraser's place while holding it puts it back, and the last chalk returns to the hand.
 - The grain belongs to the board, so going over a line fills it in.
@@ -42,6 +42,8 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
   up after the view drifted returns it to the start of the line, so lines on a phone stay under one another.
 - The page claims touches (`touchstart`), or phones hold back the first 15 pixels and small loops vanish.
 - The eraser smears and leaves ghosts. A clean wipe loses the look.
+- Low amber sun, cool shade. Full chalk is lit three times brighter than the shade around it (`powderLit` in
+  `scene-shaders.ts`), so writing stays white out of the sun; thin old chalk is not, so the ghosts stay quiet.
 - One sun lights everything. The window shape is worked out per point, so dust lights up as it crosses the beam.
 - Pressure is one value from 0 to 1, taken from speed, stillness, pounding, contact size and pen force. It drives width,
   density, crumbs, wear, sound and vibration together. At 0.9 a landing is a boom and the stick snaps.

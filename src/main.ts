@@ -125,7 +125,7 @@ function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
 async function wipe(classroom: Classroom) {
   if (notice.isOffering && !classroom.strokes.length) return;
   notice.close();
-  if (await classroom.wipe()) notice.offerUndo('Wiped', () => classroom.undo());
+  if (await classroom.wipe()) tell('Wiped');
 }
 
 function undo(classroom: Classroom) {

@@ -29,8 +29,8 @@ const casters = [
 const windows = `float ckr_square(float value) { return value * value; }
 const vec2 ckr_climb = vec2(0.42, 0.42);
 const vec3 ckr_toSun = vec3(-0.8597, 0.3611, 0.3611);
-const vec3 ckr_shade = vec3(0.235, 0.205, 0.140);
-const vec3 ckr_sunlight = vec3(1.12, 0.90, 0.58);
+const vec3 ckr_shade = vec3(0.226, 0.206, 0.164);
+const vec3 ckr_sunlight = vec3(1.46, 0.90, 0.44);
 float ckr_windows(vec2 at, float soft) {
     float bay = at.y - 9.6 * clamp(round((at.y - 15.6) / 9.6), 0.0, 2.0) - 15.6;
     float sash = ck_band(bay, -3.35, -0.13, soft) + ck_band(bay, 0.13, 3.35, soft);
@@ -102,7 +102,7 @@ vec3 v = normalize(eye - p);
 
 const wall = `vec3 lit;
 if (abs(n.x) > 0.5) {
-    vec3 paint = mix(vec3(0.42, 0.37, 0.28), vec3(0.125, 0.145, 0.099), 1.0 - smoothstep(2.74, 2.80, p.y));
+    vec3 paint = mix(vec3(0.42, 0.37, 0.28), vec3(0.086, 0.100, 0.076), 1.0 - smoothstep(2.74, 2.80, p.y));
     paint *= 0.88 + 0.20 * ck_noise(p.zy * vec2(0.4, 0.5));
     float corner = 1.0 - 0.45 * exp(-p.z * 0.45);
     float sun = n.x < 0.0 ? ckr_panes(p, time) * mix(0.95, 0.75, smoothstep(0.0, 6.0, p.z)) : 0.0;
@@ -122,7 +122,7 @@ if (abs(n.x) > 0.5) {
     float fine = ck_noise(p.xy * vec2(9.0, 5.0)) * 0.6 + ck_noise(p.xy * vec2(23.0, 14.0)) * 0.4;
     float gloss = 1.0 - smoothstep(2.72, 2.76, p.y);
     float line = ck_band(p.y, 2.74, 2.90, 0.012);
-    vec3 green = vec3(0.168, 0.178, 0.112) * 0.50 * (0.84 + 0.20 * broad + 0.14 * mottled + 0.09 * fine);
+    vec3 green = vec3(0.118, 0.132, 0.104) * 0.36 * (0.84 + 0.20 * broad + 0.14 * mottled + 0.09 * fine);
     vec3 cream = vec3(0.42, 0.37, 0.28) * (0.84 + 0.18 * broad + 0.07 * mottled + 0.05 * fine);
     float hand = exp(-ckr_square(p.y + 5.9));
     float scuff = smoothstep(0.62, 0.95, ck_noise(vec2(p.x * 1.3 + p.y * 0.5, p.y * 6.0 - p.x * 0.9) + 31.0)) * hand;

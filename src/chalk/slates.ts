@@ -103,7 +103,7 @@ if (stoneward > 0.0) {
     float cover = saturate(chalk.a * 1.25);
     vec3 stone = vec3(0.050, 0.054, 0.040) * (0.8 + 0.4 * ck_noise(inside * 3.0 + tint.x));
     vec3 powder = chalk.rgb / max(chalk.a, 0.001);
-    vec3 written = mix(stone * (ck_shade + ck_sunlight * light), powder * (ck_shade * 1.9 + ck_sunlight * light * 0.85), cover);
+    vec3 written = mix(stone * (ck_shade + ck_sunlight * light), powder * (ck_shade * 3.2 + ck_sunlight * light * 0.85), cover);
     written *= 0.6 + 0.4 * smoothstep(0.0, 0.07, edge - ${decimal(slate.border)});
     lit = mix(lit, written, stoneward);
 }

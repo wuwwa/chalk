@@ -29,7 +29,7 @@ scene and no runtime dependencies.
 | Undo | Two-finger tap, or button, hold for more | Button, hold for more | Command or Control Z |
 | Redo | Three-finger tap | | Shift and Command or Control Z |
 | Rub out | Eraser | Right button | 6 |
-| Copy or save a picture | Button to save | Button to save | Command or Control C, S |
+| Copy or save a picture | Picture | Picture | Command or Control C, S |
 | Take a note down | Tap its slate | Click its slate | Tab to the note, Enter |
 | Keep, or see the wall | Button | Button | Tab to Keep, Enter; Escape comes back |
 | Zoom | Pinch | Control and wheel, or pinch on a trackpad | + and - |

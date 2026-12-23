@@ -1,7 +1,7 @@
 import type { Chalk } from './chalk';
 import type { Pair } from './layout';
 
-const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, passSlack = 6, midWord = 600, letterWide = 64, clickLag = 400, nearButton = 18, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 8, thumbRests = 700;
+const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, passSlack = 6, clickLag = 400, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 8, thumbRests = 700;
 const steers: Readonly<Record<string, Pair>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 interface Touching { from: PointerEvent; isStill: boolean }
@@ -12,7 +12,7 @@ const cursors = { press: 'pointer', pull: 'grab', held: 'grabbing', write: 'cros
 export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, chalk: Chalk, over: HTMLElement, onActive: (isActive: boolean) => void, onFingersTapped: (fingers: number) => void): ChalkInput {
   const pointers = new Set<number>(), held = new Set<string>(), listening = new AbortController(), { signal } = listening;
   let isEnabled = true, isDrawing = false, spot: Pair = [0, 0.1], pen: number | null = null, lastPen = -Infinity, resting: PointerEvent | null = null;
-  let pressed: PointerEvent | null = null, lifted: PointerEvent | null = null, passing: number | null = null, passedAt = -Infinity;
+  let pressed: PointerEvent | null = null, passing: number | null = null, passedAt = -Infinity;
   let isSpaceHeld = false;
   const touching = new Map<number, Touching>();
   let mostTouching = 0, touchedAt = 0;
@@ -32,7 +32,6 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   const isTurned = ({ pointerType, button }: PointerEvent) => pointerType === 'pen' ? button === eraserEnd : pointerType === 'mouse' && button === rightButton;
   function tell() {
     const isActive = pointers.size > 0 || isDrawing;
-    over.classList.toggle('is-quiet', isActive && !chalk.isTravelling);
     onActive(isActive);
   }
 
@@ -57,7 +56,6 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     if (resting?.pointerId === event.pointerId) resting = null;
     if (pen === event.pointerId) { pen = null; lastPen = event.timeStamp; }
     if (!pointers.delete(event.pointerId)) return;
-    lifted = event;
     if (passing === event.pointerId) { passing = null; passedAt = event.timeStamp; }
     chalk.ended(event.pointerId);
     tell();
@@ -105,14 +103,9 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
 
   const far = (from: PointerEvent, to: PointerEvent) => Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY);
   function passThrough(event: PointerEvent) { pressed = null; land(event); if (pointers.has(event.pointerId)) passing = event.pointerId; }
-  const isMidWord = (event: PointerEvent) => !!lifted && event.timeStamp - lifted.timeStamp < midWord && far(lifted, event) < letterWide;
-  const isBesideButton = ({ clientX, clientY }: PointerEvent) => [...over.children].some(button => {
-    const { left, right, top, bottom } = button.getBoundingClientRect();
-    return right > left && clientX > left - nearButton && clientX < right + nearButton && clientY > top - nearButton && clientY < bottom + nearButton;
-  });
   over.addEventListener('pointerdown', event => {
     if (event.button || pointers.size) return;
-    if (isMidWord(event)) passThrough(event); else pressed = event;
+    pressed = event;
   }, { signal });
   for (const surface of [over, canvas]) {
     surface.addEventListener('pointermove', event => {
@@ -147,10 +140,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     if (event.detail && (passing !== null || event.timeStamp - passedAt < clickLag)) { event.stopPropagation(); event.preventDefault(); }
   }, { signal, capture: true });
 
-  canvas.addEventListener('pointerdown', event => {
-    if (pressed?.target === canvas && event.pointerType === 'touch') passThrough(pressed);
-    if (event.pointerType === 'touch' && !pointers.size && isBesideButton(event) && !isMidWord(event)) pressed = event; else land(event);
-  }, { signal });
+  canvas.addEventListener('pointerdown', land, { signal });
   canvas.addEventListener('pointerleave', () => chalk.hover(null), { signal });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerType === 'mouse' && !isDrawing && !cursor.hidden && (event.movementX || event.movementY)) showCursor(false);

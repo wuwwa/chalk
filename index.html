@@ -25,31 +25,17 @@
     </main>
     <p id="keys" class="unseen">Arrows move, Space draws, 1 to 6 change tool, plus and minus zoom.</p>
     <nav aria-label="Board">
-      <button id="sound" type="button" aria-label="Sound" title="Sound" aria-pressed="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z" /><path class="waves" d="M15.500 9.200c1.400 1.600 1.400 4 0 5.600M18 6.800c2.800 3 2.800 7.400 0 10.400" /><path class="mute" d="m16 9.500 5 5m0-5-5 5" /></svg>
-      </button>
-      <button id="undo" type="button" aria-label="Undo" title="Undo" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5 4.500 9l4 4M5 9h9a5 5 0 0 1 0 10h-4" /></svg>
-      </button>
-      <button id="wipe" type="button" aria-label="Wipe" title="Wipe">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4.500 13.500 8-8 6 6-8 8h-3zM8.500 9.500l6 6M12.500 19.500h7" /></svg>
-      </button>
-      <button id="keep" type="button" aria-label="Keep" title="Keep">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 10.500h17v9.500h-17zM6 10.500l6-6 6 6M12 4.500V3M7.500 16.200c.8-2 1.900-2 2.500-.4s1.600 1.400 2.300 0 1.700-1.400 2.300 0 1.200 1.100 1.900.4" /></svg>
-      </button>
-      <button id="share" type="button" aria-label="Share" title="Share">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 3.700L12 4l4 3.700M7.500 11H5.500v9h13v-9h-2" /></svg>
-      </button>
-      <button id="save" type="button" aria-label="Save picture" title="Save picture">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.500-4.200L12 15.200l4.500-4.400M5 19.500h14" /></svg>
-      </button>
-      <button id="again" type="button" aria-label="Play again" title="Play again" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 9.200A7.200 7.200 0 1 1 4.800 13M5 4.800v4.700h4.700" /></svg>
-      </button>
+      <a id="mine" href="./" hidden>My board</a>
+      <button id="undo" type="button" disabled>Undo</button>
+      <button id="wipe" type="button">Wipe</button>
+      <button id="keep" type="button">Keep</button>
+      <button id="share" type="button">Share</button>
+      <button id="save" type="button">Picture</button>
+      <button id="again" type="button" hidden>Again</button>
+      <button id="sound" type="button" aria-pressed="true">Sound</button>
     </nav>
     <div id="notes" role="group" aria-label="Notes"></div>
     <p id="said" class="unseen" role="status"></p>
-    <a id="mine" href="./" hidden>My board</a>
     <button id="play" type="button" aria-label="Play" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><filter id="grain" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="4" result="rough" /><feDisplacementMap in="SourceGraphic" in2="rough" scale="0.7" result="worn" /><feColorMatrix in="rough" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -7 5.3" result="gaps" /><feComposite in="worn" in2="gaps" operator="in" /></filter><path filter="url(#grain)" d="M8.200 5.300c-.2 4.300-.1 9 .1 13.300 3.500-1.900 7-4.100 10.300-6.500-3.300-2.500-6.900-4.700-10.700-6.900" /></svg></button>
     <div id="notice" role="status"><span></span><button type="button" hidden>Undo</button></div>
     <div id="trouble" class="cover" role="alert" tabindex="-1" hidden><p></p><button type="button">Try again</button></div>
