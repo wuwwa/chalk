@@ -169,7 +169,7 @@ async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
   part('wipe').hidden = part('keep').hidden = !!letter;
   const classroom = openClassroom({
-    canvas, cursor: part('cursor'), buttons: document.querySelector('nav')!, speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
+    canvas, cursor: part('cursor'), buttons: document.querySelector('nav')!, speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onAmended: () => { if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
     onFingersTapped: fingers => { if (fingers === 2) undo(classroom); else if (fingers === 3) redo(); },
     onChoose: tool => tell(toolNames[tool]), onNotes: slots => listNotes(classroom, slots),
@@ -177,7 +177,7 @@ async function open() {
   });
   let saving = 0;
   function answered() {
-    if (!saving) saving = window.setTimeout(() => { saving = 0; void keepAnswer(classroom.strokes).catch(() => {}); }, answerEvery);
+    if (!saving) saving = window.setTimeout(() => { saving = 0; if (classroom.holdsLetter) void keepAnswer(classroom.strokes).catch(() => {}); }, answerEvery);
   }
   bindSound(speaker, isSoundOn);
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
