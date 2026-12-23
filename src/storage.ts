@@ -1,6 +1,8 @@
 export type StoreName = 'board' | 'notes';
 const version = 2, stores: readonly StoreName[] = ['board', 'notes'], patience = 5000;
-let opened: Promise<IDBDatabase> | null = null;
+let opened: Promise<IDBDatabase> | null = null, shelfName = 'chalk';
+
+export function useShelf(name: string) { shelfName = name; }
 
 export function settled<Result>(request: IDBRequest<Result>) {
   return new Promise<Result>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
@@ -9,7 +11,7 @@ export function settled<Result>(request: IDBRequest<Result>) {
 function forget() { opened = null; }
 
 async function open() {
-  const opening = indexedDB.open('chalk', version);
+  const opening = indexedDB.open(shelfName, version);
   opening.onupgradeneeded = () => {
     for (const name of stores) if (!opening.result.objectStoreNames.contains(name)) opening.result.createObjectStore(name);
   };

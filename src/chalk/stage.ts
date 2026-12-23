@@ -336,7 +336,10 @@ export class ChalkStage {
   }
 
   private drawBoard(scene: Scene) {
-    this.draw(this.light(this.programs.board, scene).sheet('live', 0, this.board.live.texture).sheet('ground', 1, this.board.ground.texture).one('roll', wrapped(scene.view.roll, layout.loop)), this.meshes.panel);
+    const { live, ground, outline } = this.board;
+    const board = this.light(this.programs.board, scene).sheet('live', 0, live.texture).sheet('ground', 1, ground.texture).one('roll', wrapped(scene.view.roll, layout.loop));
+    if (outline) board.sheet('outline', 2, outline.sheet.texture).four('outlineBox', outline.box);
+    this.draw(board, this.meshes.panel);
   }
 
   private drawEraser(program: Program, mesh: Mesh, centre: Place, turn: Turn, out: number, felt: number) {

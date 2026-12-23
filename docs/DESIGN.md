@@ -85,6 +85,18 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
 - If the browser drops the graphics context, the writing is saved and the page reloads once.
 - If saving fails the page says so and keeps trying. With site data blocked the board still writes, and never reloads itself.
 
+## Pages to color
+
+- Color opens a drawing on a board of its own (`src/chalk/pages.ts`), at `#balloon`, `#fish`, `#owl` or `#house`. The writing
+  board is untouched, and every page keeps its own coloring in its own database. Color goes back to the last page.
+- The drawing is real smooth chalk, laid once at opening, lifted into its own texture (`outline` in `board.ts`) and shown over
+  the coloring. Nothing the hand does reaches it, so it stays crisp under color, the eraser and Wipe.
+- The smooth white stick becomes a green one there. Orange and purple come from layering.
+- The view holds still while coloring, since a hand filling the edge of a shape is not a line heading that way.
+- Everything needed for a page fits 5.2 by 7 units, the shape of an upright phone. What lies further out is a bonus for wide
+  windows and is cut off elsewhere.
+- No Keep or Share there: a slate or a link carries strokes, not the drawing under them. Picture carries both.
+
 ## Links
 
 - A link holds the strokes themselves, after the `#`, so nothing is uploaded and no server sees it.

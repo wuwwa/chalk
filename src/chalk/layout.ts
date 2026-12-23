@@ -8,13 +8,16 @@ const chalkRadius = 0.088;
 const gritty = (colour: Place, length: number, start: number): ChalkMake => ({ colour, length, start, radius: chalkRadius, silk: 0, grit: 1 });
 
 export const dabLimit = 48;
-export const chalks: readonly ChalkMake[] = [
+export const smoothWhite: ChalkMake = { colour: [0.97, 0.955, 0.90], length: 0.84, start: -0.925, radius: 0.112, silk: 1, grit: 0 };
+const green = gritty([0.36, 0.62, 0.30], 0.56, -0.66);
+export const chalks: ChalkMake[] = [
   gritty([0.88, 0.87, 0.83], 0.72, -0.055),
   gritty([0.90, 0.70, 0.22], 0.48, 0.695),
   gritty([0.86, 0.33, 0.30], 0.38, 1.205),
   gritty([0.27, 0.52, 0.78], 0.35, 1.615),
-  { colour: [0.97, 0.955, 0.90], length: 0.84, start: -0.925, radius: 0.112, silk: 1, grit: 0 },
+  smoothWhite,
 ];
+export function layOutForColouring() { chalks[chalks.indexOf(smoothWhite)] = green; }
 
 const ledgeTop = -2.95, restDepth = 0.3;
 const along = (x: number, y: number, z: number): Place => {

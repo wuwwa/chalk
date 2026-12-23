@@ -11,7 +11,7 @@ const detail = 110;
 const plus = (a: Pair, b: Pair): Pair => [a[0] + b[0], a[1] + b[1]];
 const same = (a: Pair, b: Pair) => a[0] === b[0] && a[1] === b[1];
 
-function resampled(points: readonly Pair[]): Pair[] {
+export function resampled(points: readonly Pair[]): Pair[] {
   const line = points.slice(1).flatMap((b, index) => {
     const a = points[index], pieces = Math.max(1, Math.floor(gap(a, b) / 0.035));
     return Array.from({ length: pieces }, (_, piece): Pair => [a[0] + (b[0] - a[0]) * piece / pieces, a[1] + (b[1] - a[1]) * piece / pieces]);
@@ -19,7 +19,7 @@ function resampled(points: readonly Pair[]): Pair[] {
   return [...line, points[points.length - 1]];
 }
 
-function rounded(points: readonly Pair[]): Pair[] {
+export function rounded(points: readonly Pair[]): Pair[] {
   if (points.length <= 2) return resampled(points);
   const last = points.length - 1;
   const bends = points.slice(0, last).flatMap((a, index) => {

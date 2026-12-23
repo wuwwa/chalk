@@ -1,8 +1,9 @@
 import { boardPasses, type BoardPass } from './board-shaders';
 import { dropSheet, makeSheet, Program, wholeSheet, type Sheet } from './gl';
-import { chalks, dabLimit, gap, layout, type ChalkMake, type Four, type Pair, type Place } from './layout';
+import { chalks, dabLimit, gap, layout, smoothWhite, type ChalkMake, type Four, type Pair, type Place } from './layout';
 import { History, poolSlots } from './history';
 import { lessonInk, lessonSweeps, wipedSweeps } from './lesson';
+import { dabsOf, type Page } from './pages';
 import { Trace, type Dab } from './trace';
 
 const scratchSide = 1024, longestWipe = 1.2, smearReach = 0.62, finest = { roomy: 200, small: 180 }, tileSide = 256, look = 5;
@@ -11,6 +12,7 @@ const names = Object.keys(boardPasses) as BoardPass[];
 
 interface Patch { x: number; y: number; width: number; height: number }
 interface Job { corner?: number; colour?: Four; tool?: Four; motion?: Four }
+const outlineMargin = 0.4;
 const none: Four = [0, 0, 0, 0];
 
 export class ChalkBoard {
@@ -29,8 +31,9 @@ export class ChalkBoard {
   private readonly ink: WebGLTexture;
   private opening: (() => void)[] = [];
   private hasGround = false;
+  outline: { sheet: Sheet; box: Four } | null = null;
 
-  constructor(private readonly gl: WebGL2RenderingContext, isRoomy: boolean) {
+  constructor(private readonly gl: WebGL2RenderingContext, isRoomy: boolean, private readonly page: Page | null) {
     const canBlend = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     const deep = isRoomy && canBlend ? gl.RGBA16F : gl.RGBA8;
     this.density = Math.min(isRoomy ? finest.roomy : finest.small, Math.floor(gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(layout.boardWidth, layout.loop)));
@@ -49,6 +52,7 @@ export class ChalkBoard {
     });
     this.passes = Object.fromEntries(names.map(name => [name, new Program(gl, wholeSheet, boardPasses[name])])) as Record<BoardPass, Program>;
     this.ink = gl.createTexture();
+    this.isWiped = !!page;
     this.layOut();
   }
 
@@ -66,6 +70,7 @@ export class ChalkBoard {
     const { width, height } = this.live, tiles = this.tiles({ x: 0, y: 0, width, height }), soil = this.tiles({ x: 0, y: 0, width, height: this.ground.height }), colour: Four = [...chalks[0].colour, 1];
     this.opening = [
       ...this.hasGround ? [] : soil.map(tile => () => this.run('prepareGround', {}, tile, { target: this.ground, keepsOld: false })),
+      ...this.page && !this.outline ? [() => this.drawOutline(this.page!)] : [],
       () => this.loadInk(),
       ...tiles.map(tile => () => this.run('layLesson', { colour }, tile, { keepsOld: false })),
       () => { this.hasGround = true; this.dropInk(); },
@@ -73,6 +78,18 @@ export class ChalkBoard {
         for (let index = 1; index < sweep.path.length; index++) this.wipeLoop(sweep.path[index - 1], sweep.path[index], sweep.facing, sweep.halves, sweep.bite);
       }),
     ];
+  }
+
+  private drawOutline(page: Page) {
+    const { gl, live, density } = this, { boardLeft, boardTop } = layout, places = page.lines.flat();
+    this.draw(dabsOf(page), smoothWhite);
+    this.trace = new Trace(); this.history.clear();
+    const across = places.map(([x]) => x), up = places.map(([, y]) => y);
+    const x = Math.floor((Math.min(...across) - outlineMargin - boardLeft) * density), y = Math.floor((boardTop - Math.max(...up) - outlineMargin) * density);
+    const width = Math.ceil((Math.max(...across) + outlineMargin - boardLeft) * density) - x, height = Math.ceil((boardTop - Math.min(...up) + outlineMargin) * density) - y;
+    const sheet = makeSheet(gl, gl.RGBA8, width, height);
+    this.copy(live, sheet, { x, y, width, height }, [x, y], [0, 0]);
+    this.outline = { sheet, box: [boardLeft + x / density, y / density, width / density, height / density] };
   }
 
   warm() {
@@ -186,6 +203,7 @@ export class ChalkBoard {
     const { gl } = this;
     this.programs.forEach(program => program.dispose());
     [this.live, this.ground, this.before, this.pool].forEach(sheet => dropSheet(gl, sheet));
+    if (this.outline) dropSheet(gl, this.outline.sheet);
     gl.deleteTexture(this.ink);
   }
 

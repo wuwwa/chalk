@@ -5,6 +5,7 @@ import { printOf } from './chalk/print';
 import { inRoom } from './chalk/slates';
 import { ChalkStage } from './chalk/stage';
 import type { Pair } from './chalk/layout';
+import type { Page } from './chalk/pages';
 import { boundsOf, type Stroke } from './chalk/strokes';
 import { ChalkVoice } from './chalk/voice';
 import { browserHaptics } from './haptics';
@@ -16,7 +17,7 @@ import { holdBoard } from './turn-taking';
 import type { Speaker } from './speaker';
 
 const slowest = 1 / 30, step = 1 / 60, sharpest = 2, plainRatio = 1, settledAfter = 6, reopenGap = 30_000, reopenedKey = 'chalk-reopened';
-const wallTime = 2, faintWipe = 0.35, layingBudget = 12, shortScreen = 520;
+const wallTime = 2, faintWipe = 0.35, layingBudget = 12, firstColour = 2, shortScreen = 520;
 
 const freshId = () => `${Date.now()}-${Math.random()}`;
 
@@ -37,17 +38,17 @@ export interface Classroom {
   open(slot: number): void;
 }
 interface Room {
-  canvas: HTMLCanvasElement; cursor: HTMLElement; buttons: HTMLElement; speaker: Speaker; isOwn: boolean;
+  canvas: HTMLCanvasElement; cursor: HTMLElement; buttons: HTMLElement; speaker: Speaker; isOwn: boolean; page: Page | null;
   onOpen(): void; onDraw(): void; onAmended(): void; onFull(): void; onUnsaved(): void; onUndoable(isUndoable: boolean): void; onFingersTapped(fingers: number): void; onChoose(tool: number): void; onNotes(slots: readonly number[]): void; onTrouble(message: string): void;
 }
 
-export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen, onDraw, onAmended, onFull, onUnsaved, onUndoable, onFingersTapped, onChoose, onNotes, onTrouble }: Room): Classroom {
+export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, page, onOpen, onDraw, onAmended, onFull, onUnsaved, onUndoable, onFingersTapped, onChoose, onNotes, onTrouble }: Room): Classroom {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('Chalk needs WebGL 2.');
 
   const isRoomy = !matchMedia('(pointer: coarse)').matches, calmer = matchMedia('(prefers-reduced-motion: reduce)');
   const sharpness = new Sharpness(sharpest, plainRatio), pixelBudget = isRoomy ? 3_200_000 : 2_200_000;
-  const board = new ChalkBoard(gl, isRoomy), stage = new ChalkStage(gl, board, isRoomy), haptic = browserHaptics();
+  const board = new ChalkBoard(gl, isRoomy, page), stage = new ChalkStage(gl, board, isRoomy), haptic = browserHaptics();
   const chalk = new Chalk(board, stage, new ChalkVoice(speaker, (event, strength) => { if (!speaker.isMuffled) haptic?.(event, strength); }), tool => { if (isReady && !reading && !isMoving && !chalk.isWaitingToWrite) onChoose(tool); });
   const input = bindChalkInput(canvas, cursor, chalk, buttons, isActive => { restingFor = 0; if (isActive) returning = 0; }, onFingersTapped);
   const keeper = isOwn ? new Keeper(board, chalk.log, chalk.view, onUnsaved) : null, notes = new Notes();
@@ -59,10 +60,11 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
     if (!found || !programs.every(program => program.isBuilt(parallel))) return;
     stage.bakeRoom(); board.openSome(Infinity); board.touched.clear();
     for (const note of notes.hung) hang(note);
+    if (page) { chalk.view.isSteady = true; chalk.freshTools(firstColour); }
     if (found.board && keeper) bringBack(found.board, keeper);
     found = null;
     isReady = true;
-    resize(); board.warm(); stage.warm(); speaker.prepare();
+    resize(); if (page) chalk.view.openPage(page.low, page.high); board.warm(); stage.warm(); speaker.prepare();
     chalk.update(step); chalk.show(step);
     onOpen();
   }
@@ -119,6 +121,7 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
 
   function stopReturning() { returning = 0; chalk.isVisiting = false; }
   function lookAtWall() { chalk.view.showWall(stage.slates.reach, canvas.clientHeight < shortScreen); }
+  function showBoard() { if (page) chalk.view.showPage(page.low, page.high); else chalk.view.showBoard(); }
   function visitWall() {
     wroteAt = chalk.log.strokes.length ? chalk.view.centre[0] : 0;
     lookAtWall();
@@ -189,7 +192,7 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
 
   async function loadKept(): Promise<Kept | null> {
     try {
-      if (keeper) await holdBoard(loseTurn);
+      if (keeper) await holdBoard(page ? `chalk ${page.name}` : 'chalk board', loseTurn);
       await notes.load();
       return await keeper?.load() ?? null;
     } catch (error) { console.error(error); onUnsaved(); return null; }
@@ -213,7 +216,7 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
     const ratio = Math.min(devicePixelRatio || 1, affordable, sharpness.ceiling);
     const wasUpright = canvas.height > canvas.width;
     canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
-    chalk.framed(width / height); if (wasUpright !== height > width) reading?.reframe();
+    chalk.framed(width / height); if (wasUpright !== height > width) { reading?.reframe(); if (page) chalk.view.showPage(page.low, page.high); }
     stage.resize(canvas.width, canvas.height);
     chalk.show(0);
   }
@@ -474,12 +477,13 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
 
     get isAtStart() { return !hasOwnStrokes(); },
     lookAt(strokes) { chalk.view.show(...boundsOf(opening(strokes)), 12); },
-    comeBack() { if (isFree() && chalk.view.isWide) { stopReturning(); chalk.view.showBoard(); } },
+    comeBack() { if (isFree() && chalk.view.isWide) { stopReturning(); showBoard(); } },
     lookAtWall() { if (isFree()) { stopReturning(); lookAtWall(); } },
     open(slot) { void takeDown(slot); },
 
     picture() {
       if (!isReady || isStopped) return Promise.resolve(null);
+      if (page) return pictureOf([[page.low, page.high]]);
       const { strokes } = chalk.log, isAllSeen = !strokes.length || chalk.view.sees(...boundsOf(strokes), true);
       return pictureOf(isAllSeen ? undefined : windowsOver(strokes));
     },

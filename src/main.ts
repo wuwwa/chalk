@@ -1,11 +1,14 @@
 import { openClassroom, type Classroom } from './classroom';
 import type { Stroke } from './chalk/strokes';
+import { layOutForColouring } from './chalk/layout';
+import { pages } from './chalk/pages';
 import { hasLetter, keepAnswer, linkTo, openLetter } from './letter';
 import { Notice } from './notice';
 import { keepForOffline } from './offline';
 import { Speaker } from './speaker';
+import { useShelf } from './storage';
 
-const soundKey = 'chalk-sound', undoHeldFor = 450, undoEvery = 130, answerEvery = 1200;
+const soundKey = 'chalk-sound', pageKey = 'chalk-page', undoHeldFor = 450, undoEvery = 130, answerEvery = 1200;
 const part = <Kind extends HTMLElement>(id: string) => document.getElementById(id) as Kind;
 const canvas = part<HTMLCanvasElement>('board'), sound = part<HTMLButtonElement>('sound'), trouble = part('trouble');
 
@@ -27,6 +30,24 @@ function hasStopped(message: string) {
 function hasNotStarted(error: unknown) {
   console.error(error);
   showTrouble(canvas.getContext('webgl2') ? 'Chalk stopped' : 'Needs WebGL 2');
+}
+
+const page = pages.find(({ name }) => location.hash === `#${name}`) ?? null;
+
+function lastPage() { try { return pages.find(({ name }) => name === localStorage.getItem(pageKey)) ?? pages[0]; } catch { return pages[0]; } }
+
+function linkPages() {
+  const color = part<HTMLAnchorElement>('color');
+  color.href = `#${lastPage().name}`; color.hidden = hasLetter() || !!page;
+  if (!page) return;
+  const next = part<HTMLAnchorElement>('next');
+  next.href = `#${pages[(pages.indexOf(page) + 1) % pages.length].name}`;
+  next.hidden = part('mine').hidden = false;
+  part('keep').hidden = part('share').hidden = true;
+  canvas.ariaLabel = `Blackboard, ${page.name}`;
+  useShelf(`chalk ${page.name}`);
+  layOutForColouring(); toolNames[4] = 'Green';
+  try { localStorage.setItem(pageKey, page.name); } catch { return; }
 }
 
 function bindSound(speaker: Speaker, isOn: boolean) {
@@ -167,9 +188,9 @@ const keepNotices = { full: 'The wall is full', failed: 'Could not keep this' };
 
 async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
-  part('wipe').hidden = part('keep').hidden = !!letter;
+  if (letter) part('wipe').hidden = part('keep').hidden = true;
   const classroom = openClassroom({
-    canvas, cursor: part('cursor'), buttons: document.querySelector('nav')!, speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onAmended: () => { if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
+    canvas, cursor: part('cursor'), buttons: document.querySelector('nav')!, speaker, isOwn: !letter, page, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onAmended: () => { if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
     onFingersTapped: fingers => { if (fingers === 2) undo(classroom); else if (fingers === 3) redo(); },
     onChoose: tool => tell(toolNames[tool]), onNotes: slots => listNotes(classroom, slots),
@@ -202,5 +223,6 @@ async function open() {
 
 trouble.querySelector('button')!.addEventListener('click', () => location.reload());
 window.addEventListener('hashchange', () => location.reload());
+linkPages();
 open().catch(hasNotStarted);
 keepForOffline();

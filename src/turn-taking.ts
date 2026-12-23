@@ -1,6 +1,4 @@
-const lockName = 'chalk board';
-
-export async function holdBoard(whenLost: () => void): Promise<void> {
+export async function holdBoard(lockName: string, whenLost: () => void): Promise<void> {
   if (!navigator.locks) return;
   if (document.hidden) await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
   await new Promise<void>(resolve => {
