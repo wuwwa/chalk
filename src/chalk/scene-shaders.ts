@@ -121,7 +121,7 @@ vec3 powder = chalk.rgb / max(chalk.a, 0.0001) * (0.90 + 0.20 * fine);
 float tilt = behind - ahead;
 vec3 powderLit = powder * (ck_shade * 1.45 + ck_sunlight * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
 vec3 lit = mix(slateLit, powderLit, cover);
-float joint = abs(along - 5.0 - 9.0 * round((along - 5.0) / 9.0));
+float joint = abs(along - 5.0 - ${glsl(layout.section)} * round((along - 5.0) / ${glsl(layout.section)}));
 float fold = smoothstep(0.075 + wide, 0.065, joint), stitch = smoothstep(0.012 + wide, 0.004, abs(joint - 0.062));
 vec3 band = vec3(0.030, 0.029, 0.024) * (0.8 + 0.5 * fine) * (ck_shade * 1.3 + ck_sunlight * light);
 lit = mix(lit, band, 0.88 * fold);

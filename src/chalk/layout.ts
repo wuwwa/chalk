@@ -24,7 +24,7 @@ const along = (x: number, y: number, z: number): Place => {
 
 export const layout = {
   distance: 14, cameraHeight: 1.5, viewHeight: 8.74,
-  boardLeft: -11, boardTop: 5, boardWidth: 22, loop: 18, roller: 0.45,
+  boardLeft: -11, boardTop: 5, boardWidth: 22, loop: 18, roller: 0.45, section: 9,
   ledgeTop, ledgeDepth: 0.6, ledgeHeight: 0.2, frame: 0.3,
   floorHeight: -9, ceilingHeight: 11, wallDepth: -0.12, restDepth,
   chalkRadius, eraserHalf: [0.5, 0.21] as Pair, eraserThickness: 0.38,

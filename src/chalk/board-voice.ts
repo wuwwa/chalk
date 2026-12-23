@@ -88,6 +88,8 @@ export class BoardVoice {
       case 'turned': return this.turn(strength, silk);
       case 'crossed': return this.cross(strength, silk);
       case 'dotted': return this.dot(strength, silk);
+      case 'jointPassed': return this.jointPasses(strength);
+      case 'rollStopped': return this.rollStops(strength);
       case 'brokeAway': return this.snag(1.5 * strength, silk);
     }
   }
@@ -338,6 +340,20 @@ export class BoardVoice {
     this.events.ping({ pitch, level: 0.20 * force, decay: 0.022 });
     this.events.ping({ pitch: 560, level: 0.22 * force * wood, decay: 0.045 });
     this.events.puff({ centre: pitch * 1.4, level: 0.22 * force, decay: 0.005, q: 1.6, delay: between(0.028, 0.05) });
+  }
+
+  private jointPasses(force: number) {
+    for (const [beat, delay] of [[1, 0], [0.7, between(0.045, 0.07)]] as const) {
+      const level = force * beat;
+      this.events.puff({ centre: between(300, 360), level: 0.55 * level, decay: 0.035, q: 1.2, delay, attack: 0.001 });
+      this.events.ping({ pitch: between(205, 235), level: 0.34 * level, decay: 0.075, delay });
+      this.events.ping({ pitch: between(610, 680), level: 0.10 * level, decay: 0.03, delay });
+    }
+  }
+
+  private rollStops(force: number) {
+    this.events.puff({ centre: 260, level: 0.5 * force, decay: 0.05, q: 1, attack: 0.003 });
+    this.events.ping({ pitch: 168, level: 0.26 * force, decay: 0.08 });
   }
 
   private eraserHome(force: number) {

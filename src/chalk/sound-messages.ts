@@ -1,5 +1,5 @@
 export type Moment = 'landed' | 'lifted' | 'skipped' | 'caught' | 'snapped' | 'bloomed' | 'crumbBroke' | 'crumbFell' | 'feltLanded' | 'feltLifted'
-  | 'pickedUp' | 'stickHome' | 'eraserHome' | 'settled' | 'turned' | 'crossed' | 'dotted' | 'brokeAway';
+  | 'pickedUp' | 'stickHome' | 'eraserHome' | 'settled' | 'turned' | 'crossed' | 'dotted' | 'brokeAway' | 'jointPassed' | 'rollStopped';
 export interface Cue { moment: Moment; strength: number; pitch: number; silk: number }
 export interface Rub {
   speed: number; weight: number; press: number; side: number; felt: number; silk: number;

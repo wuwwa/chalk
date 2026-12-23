@@ -1,7 +1,7 @@
 import { clamp, gap, layout, nearestTurn, smooth, toward, type Pair, type Place } from './layout';
 import { add, cross, minus, times, unit } from './vectors';
 
-const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, widest = layout.boardWidth + 2.4, coasting = 3.2;
+const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, widest = layout.boardWidth + 2.4, coasting = 2.2, drag = 4.5, fastestRoll = 34;
 
 export class ChalkView {
   centre: Pair = [0, 0];
@@ -21,7 +21,6 @@ export class ChalkView {
 
   get goalRoll() { return this.aim?.roll ?? this.roll; }
   get isTurning() { return !!this.aim; }
-  get isRolling() { return Math.abs(this.rollSpeed) > 0.05; }
 
   get scale() { return this.height / layout.viewHeight; }
   get slope() { return nearSlope + (farSlope - nearSlope) * smooth(9, 46, this.height); }
@@ -98,6 +97,8 @@ export class ChalkView {
   showWall() { this.turn(0, this.tallest, this.roll); }
   showBoard() { this.turn(this.centre[0], layout.viewHeight, this.roll); }
 
+  rollBy(boards: number) { this.turn(this.centre[0], this.height, this.goalRoll + boards * layout.section * 0.7); }
+
   reveal(low: Pair, high: Pair) {
     const [left, right] = [low[0], high[0]].map(x => (x - this.centre[0]) / (this.height / 2) / this.aspect), roll = this.rollFor(low[1], high[1], this.height);
     if (Math.max(Math.abs(left), Math.abs(right)) < 0.8 && Math.abs(roll - this.roll) < 0.01) return false;
@@ -143,7 +144,7 @@ export class ChalkView {
     const { edge } = this, over = this.centre[0] - clamp(this.centre[0], -edge, edge);
     this.centre[0] -= over * (1 - 1 / (1 + Math.abs(over) * 1.4 / this.height));
     this.speed[0] += ((this.centre[0] - fromX) / dt - this.speed[0]) * toward(22, dt);
-    this.rollSpeed += ((this.roll - fromRoll) / dt - this.rollSpeed) * toward(22, dt);
+    this.rollSpeed += (clamp((this.roll - fromRoll) / dt, -fastestRoll, fastestRoll) - this.rollSpeed) * toward(22, dt);
     this.zoomSpeed += (Math.log(this.height / tall) / dt - this.zoomSpeed) * toward(22, dt);
   }
 
@@ -162,8 +163,7 @@ export class ChalkView {
     this.height += (within - this.height) * toward(9, dt);
     this.zoomSpeed *= Math.exp(-7 * dt);
     this.roll += this.rollSpeed * dt;
-    this.rollSpeed *= Math.exp(-coasting * dt);
-    if (Math.abs(this.rollSpeed) < 0.03) this.rollSpeed = 0;
+    this.rollSpeed = Math.sign(this.rollSpeed) * Math.max(0, Math.abs(this.rollSpeed) * Math.exp(-coasting * dt) - drag * dt);
     if (this.glideTo !== null && (this.glideWait -= dt) < 0) {
       const { edge } = this, left = clamp(this.glideTo, -edge, edge) - this.centre[0];
       this.speed[0] += (left * 3.4 - this.speed[0]) * toward(5, dt);

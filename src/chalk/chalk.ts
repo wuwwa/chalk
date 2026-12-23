@@ -18,6 +18,7 @@ interface Finger { glass: Pair; contact: number; pencil: number | null }
 
 export const eraserTool: Tool = chalks.length;
 const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05;
+const rollers = [layout.boardTop - layout.roller, layout.ledgeTop];
 
 export class Chalk {
   readonly view = new ChalkView();
@@ -48,6 +49,7 @@ export class Chalk {
   private piece: ChalkPiece | null = null;
   private time = 0;
   private daylight = 0;
+  private rolled = { at: 0, far: 0, stillFor: 0 };
 
   constructor(private readonly board: ChalkBoard, private readonly stage: ChalkStage, private readonly voice: ChalkVoice, private readonly onChoose: (tool: Tool) => void = () => {}) {
     this.readyTools();
@@ -69,6 +71,7 @@ export class Chalk {
 
   calm(isCalm: boolean) { this.isCalm = this.view.isCalm = this.dust.isCalm = this.stage.isCalm = isCalm; }
   letGo() { this.tapping = null; for (const id of [...this.glasses.keys()]) this.ended(id); this.isMoving = false; this.view.hold([]); }
+  abandon() { if (this.hand) this.travel(); this.letGo(); }
   get isBusy() { return this.glasses.size > 0 || !!this.hand; }
 
   choose(tool: Tool) {
@@ -158,7 +161,7 @@ export class Chalk {
     this.sinceLift += dt; this.sinceBoom += dt;
     this.force.wait(dt); this.log.wait(dt * this.tempo);
     const [fromX, fromY] = view.centre;
-    if (this.unseenRoll === null) view.update(dt);
+    if (this.unseenRoll === null) { view.update(dt); this.hearRoll(dt); }
     this.board.roll = this.roll;
     const used = this.hand?.tool ?? null;
     if (this.hand) this.play(this.hand, view.centre[0] !== fromX || view.centre[1] !== fromY, dt);
@@ -173,6 +176,19 @@ export class Chalk {
     dust.landings.forEach(landing => voice.crumbLanded(landing));
     this.fall(dt);
     voice.update(dt);
+  }
+
+  private hearRoll(dt: number) {
+    const { rolled, view: { roll }, voice } = this, moved = roll - rolled.at;
+    if (dt <= 0) return;
+    const joints = (at: number) => rollers.map(height => Math.floor((at + height - layout.boardTop) / layout.section));
+    const isPassing = joints(roll).some((count, index) => count !== joints(rolled.at)[index]);
+    rolled.at = roll; rolled.far += Math.abs(moved);
+    rolled.stillFor = Math.abs(moved) > 0.02 * dt ? 0 : rolled.stillFor + dt;
+    if (isPassing && Math.abs(moved) < layout.section) voice.jointPassed(Math.abs(moved) / dt);
+    if (rolled.stillFor < 0.05) return;
+    if (rolled.far > 0.8) voice.rollStopped();
+    rolled.far = 0;
   }
 
   show(dt: number) {
@@ -195,6 +211,8 @@ export class Chalk {
     this.sticks.forEach(stick => { stick.ready = place; });
     this.eraser.ready = [place[0] + 0.1 * view.scale, place[1], place[2]];
   }
+
+  isOnLedge(glass: Pair) { return this.view.spot(glass)[1] < layout.ledgeTop + layout.ledgeGrip * Math.max(1, this.view.scale); }
 
   private isOffBoard([x, y]: Pair) {
     const room = 0.4 * this.view.scale;
