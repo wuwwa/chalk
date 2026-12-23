@@ -285,12 +285,12 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   void loadKept().then(board => { found = { board }; });
   requestAnimationFrame(tick);
 
-  const isFree = () => isReady && !isStopped && !reading && !isMoving;
+  const isFree = () => isReady && !isStopped && !reading && !isMoving && !chalk.isWaitingToWrite;
   return {
     get strokes() { return reading?.movesView ? reading.strokes : whole ?? chalk.log.strokes; },
 
     replay(letter) {
-      if (!isReady || isStopped || !letter.length) return null;
+      if (!isReady || isStopped || chalk.isWaitingToWrite || !letter.length) return null;
       input.clear(); chalk.settle();
       const written = hasOwnWriting ? [...whole ?? chalk.log.strokes] : null;
       if (written) letterNote = freshId();
@@ -333,8 +333,9 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       input.clear(); chalk.settle();
       const { strokes } = chalk.log;
       if (strokes.length) {
-        const spot = boundsOf(strokes.slice(-1));
+        const spot = boundsOf(strokes.slice(-1)), count = strokes.length;
         if (!chalk.view.sees(...spot)) await seeAgain(spot);
+        if (chalk.isBusy || chalk.log.strokes.length !== count) return;
         if (!chalk.undo()) void rebuild(strokes.slice(0, -1));
         return;
       }

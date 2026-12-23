@@ -107,7 +107,7 @@ export function boundsOf(strokes: readonly Stroke[]): [low: Pair, high: Pair] {
 
 const windowful = 6.4, pictureful = 7;
 export function windowsOver(strokes: readonly Stroke[]): [low: Pair, high: Pair][] {
-  const [[left, bottom], [right, top]] = boundsOf(strokes), count = Math.max(1, Math.ceil((top - bottom) / pictureful));
+  const [[left, lowest], [right, top]] = boundsOf(strokes), bottom = Math.max(lowest, top - layout.loop), count = Math.max(1, Math.ceil((top - bottom) / pictureful));
   return Array.from({ length: count }, (_, index) => {
     const low = Math.max(bottom, top - (index + 1) * pictureful);
     return [[left, low], [right, Math.min(top, low + pictureful)]];
