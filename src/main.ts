@@ -142,6 +142,7 @@ function bindUndo(classroom: Classroom) {
     repeating = window.setTimeout(again, undoHeldFor);
   });
   for (const ending of ['pointerup', 'pointercancel', 'contextmenu', 'blur']) window.addEventListener(ending, () => clearTimeout(repeating));
+  for (const leaving of ['pointerleave', 'lostpointercapture']) button.addEventListener(leaving, () => clearTimeout(repeating));
   button.addEventListener('click', event => { if (!hasRepeated || !event.detail) undo(classroom); hasRepeated = false; });
 }
 
@@ -167,7 +168,7 @@ async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
   part('wipe').hidden = part('keep').hidden = !!letter;
   const classroom = openClassroom({
-    canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
+    canvas, cursor: part('cursor'), buttons: document.querySelector('nav')!, speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
     onChoose: tool => tell(toolNames[tool]), onNotes: slots => listNotes(classroom, slots),
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },

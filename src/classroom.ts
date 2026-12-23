@@ -33,11 +33,11 @@ export interface Classroom {
   open(slot: number): void;
 }
 interface Room {
-  canvas: HTMLCanvasElement; cursor: HTMLElement; speaker: Speaker; isOwn: boolean;
+  canvas: HTMLCanvasElement; cursor: HTMLElement; buttons: HTMLElement; speaker: Speaker; isOwn: boolean;
   onOpen(): void; onDraw(): void; onFull(): void; onUnsaved(): void; onUndoable(isUndoable: boolean): void; onChoose(tool: number): void; onNotes(slots: readonly number[]): void; onTrouble(message: string): void;
 }
 
-export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, onFull, onUnsaved, onUndoable, onChoose, onNotes, onTrouble }: Room): Classroom {
+export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen, onDraw, onFull, onUnsaved, onUndoable, onChoose, onNotes, onTrouble }: Room): Classroom {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('Chalk needs WebGL 2.');
 
@@ -45,7 +45,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   const sharpness = new Sharpness(sharpest, plainRatio), pixelBudget = isRoomy ? 3_200_000 : 2_200_000;
   const board = new ChalkBoard(gl, isRoomy), stage = new ChalkStage(gl, board, isRoomy), haptic = browserHaptics();
   const chalk = new Chalk(board, stage, new ChalkVoice(speaker, (event, strength) => { if (!speaker.isMuffled) haptic?.(event, strength); }), tool => { if (isReady && !reading && !isMoving && !chalk.isWaitingToWrite) onChoose(tool); });
-  const input = bindChalkInput(canvas, cursor, chalk, isActive => { restingFor = 0; if (isActive) returning = 0; });
+  const input = bindChalkInput(canvas, cursor, chalk, buttons, isActive => { restingFor = 0; if (isActive) returning = 0; });
   const keeper = isOwn ? new Keeper(board, chalk.log, chalk.view, onUnsaved) : null, notes = new Notes();
   const parallel = gl.getExtension('KHR_parallel_shader_compile'), programs = [...board.programs, ...stage.everyProgram];
   let found: { board: Kept | null } | null = null, hasLostTurn = false, hasOwnWriting = false, unwipe: (() => void) | null = null, isUndoable = false, undone: Stroke[] = [], isPictureHeld = false, whole: readonly Stroke[] | null = null, endLaying: (() => void) | null = null, letterNote = freshId(), lastSeen = 0, lastNotes = '', reading: Reading | null = null;
@@ -82,6 +82,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   function lay(strokes: Stroke[]): Promise<void> {
     if (!strokes.length) return Promise.resolve();
     speaker.isMuffled = true;
+    chalk.stowTools();
     const held = chalk.heldChalk, isWhole = !whole || whole === strokes;
     if (isWhole) holdWhole(strokes);
     board.forgetSteps();
@@ -299,6 +300,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   function layNext(stroke: Stroke): Promise<void> {
     const held = chalk.chosen, strokes = [...chalk.log.strokes, stroke];
     speaker.isMuffled = true;
+    chalk.stowTools();
     holdWhole(strokes);
     board.beginStep();
     return new Promise(done => {

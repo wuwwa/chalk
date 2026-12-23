@@ -1,4 +1,5 @@
 import { gap, layout, smooth, toward, type Four, type Pair, type Place } from './layout';
+import { followRate } from './stick';
 import { add, after, around, blend } from './vectors';
 
 type Course = 'resting' | 'landing' | 'wiping' | 'carried' | 'waiting' | 'homing';
@@ -16,6 +17,7 @@ export class ChalkEraser {
   course: Course = 'resting';
   home = 0;
   ready: Place | null = null;
+  following = 0;
   load = 0.5;
   private pose = this.rest;
   private from = this.pose;
@@ -84,6 +86,7 @@ export class ChalkEraser {
       case 'wiping': this.pose = held; return false;
       case 'carried': this.pose = moved(this.pose, { ...held, centre: [target[0], y, 0.4] }, toward(24, dt)); return false;
       case 'waiting':
+        if (this.following && this.ready) { this.pose = moved(this.pose, { centre: this.ready, turn: this.heldTurn, stand: 1, lean: 0 }, toward(followRate(this.following), dt)); return false; }
         this.pose = this.clock < 0.4 ? moved(this.from, { centre: add(this.from.centre, [0.04, 0, 0.42]), turn: this.from.turn, stand: 0.92, lean: 0 }, smooth(0, 0.22, this.clock))
           : moved(this.pose, this.ready ? { centre: this.ready, turn: this.heldTurn, stand: 0.92, lean: 0 } : this.rest, toward(4.5 * smooth(0.4, 0.9, this.clock), dt));
         return false;

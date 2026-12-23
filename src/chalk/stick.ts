@@ -13,12 +13,15 @@ function moved(from: Pose, to: Pose, t: number, lift = 0): Pose {
   return { tip, axis: swung(from.axis, to.axis, t) };
 }
 
+export const followRate = (following: number) => 9 + 34 * smooth(0, 0.35, following);
+
 export class ChalkStick {
   readonly make: ChalkMake;
   length: number;
   course: Course = 'resting';
   home = 0;
   ready: Place | null = null;
+  following = 0;
   pose: Pose;
   private from: Pose;
   private lean = 0;
@@ -86,6 +89,7 @@ export class ChalkStick {
       case 'carried': this.pose = moved(this.pose, { tip: [...target, 0.42], axis: held.axis }, toward(26, dt)); return false;
       case 'waiting': {
         const axis = unit(add(layout.heldAxis, [0.1, 0.1, 0]));
+        if (this.following && this.ready) { this.pose = moved(this.pose, { tip: this.ready, axis: held.axis }, toward(followRate(this.following), dt)); return false; }
         this.pose = this.clock < 0.4 ? moved(this.from, { tip: add(this.from.tip, [0.12, 0.02, 0.5]), axis }, smooth(0, 0.2, this.clock))
           : moved(this.pose, this.ready ? { tip: this.ready, axis } : this.rest, toward(4.5 * smooth(0.4, 0.9, this.clock), dt));
         return false;

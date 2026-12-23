@@ -10,8 +10,9 @@ textarea { user-select: text; -webkit-user-select: text; }
 #cursor::after { content: ''; position: absolute; inset: 11px; border-radius: 50%; background: var(--ink); }
 #cursor.is-active { width: 42px; height: 42px; border-style: dashed; }
 #cursor.is-active::after { inset: 17px; }
-nav { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 4px; }
-nav button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #14150f73; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+nav { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; gap: 4px; pointer-events: none; transition: opacity 0.5s 0.4s; }
+nav.is-quiet { opacity: 0.3; transition: opacity 0.12s; }
+nav button { pointer-events: auto; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #14150f73; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 nav button svg { transition: opacity 0.15s; }
 nav button:disabled { cursor: default; }
 nav button:disabled svg { opacity: 0.35; }
