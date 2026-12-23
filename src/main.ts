@@ -107,10 +107,10 @@ async function receivedLetter(): Promise<Stroke[] | null> {
 }
 
 function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
-  const play = part<HTMLButtonElement>('play'), again = part('again'), start = () => { play.hidden = true; again.hidden = part('keep').hidden = false; const undo = classroom.replay(letter); if (undo) notice.offerUndo('Cleared', undo); };
+  const play = part<HTMLButtonElement>('play'), again = part('again'), start = async () => { play.hidden = true; again.hidden = part('keep').hidden = false; const undo = await classroom.replay(letter); if (undo) notice.offerUndo('Cleared', undo); };
   part('mine').hidden = play.hidden = false;
-  play.addEventListener('click', () => { start(); canvas.focus({ preventScroll: true }); });
-  again.addEventListener('click', start);
+  play.addEventListener('click', () => { void start(); canvas.focus({ preventScroll: true }); });
+  again.addEventListener('click', () => void start());
   play.focus();
 }
 

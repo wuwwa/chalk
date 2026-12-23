@@ -17,7 +17,7 @@ interface Hand { tool: Tool; path: Pair[]; glass: Pair; line: ChalkLine | null; 
 interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean }
 
 export const eraserTool: Tool = chalks.length;
-const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, wideFrom = 13;
+const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, wideFrom = 13, nearlyHome = 1.02, farFromHome = 1.15;
 const rollers = [layout.boardTop - layout.roller, layout.ledgeTop];
 
 export class Chalk {
@@ -34,6 +34,7 @@ export class Chalk {
   isWaitingToWrite = false;
   private late: { at: number; glass?: Pair; act: () => void }[] = [];
   private readonly lateFingers = new Set<number>();
+  private isLateFromAfar = false;
   private isPrecise = false;
   unseenRoll: number | null = null;
   wrote: (() => void) | null = null;
@@ -67,8 +68,9 @@ export class Chalk {
 
   framed(aspect: number) { if (aspect > 0) this.view.aspect = aspect; }
 
-  freshTools() {
-    const held = this.chosen === eraserTool ? 0 : this.chosen, wasChosen = this.chosen;
+  get heldChalk() { return this.chosen === eraserTool ? 0 : this.chosen; }
+  freshTools(held = this.heldChalk) {
+    const wasChosen = this.chosen;
     this.dropFingers();
     this.hand = null; this.piece = null; this.chosen = held;
     this.tempo = this.firmness = 1; this.isViewHeld = false; this.unseenRoll = null; this.interrupted = null;
@@ -119,7 +121,11 @@ export class Chalk {
     this.catchUp();
     this.begin(id, { glass, contact, pencil, isPrecise });
   }
-  private bringHome(id: number, finger: Finger) { this.view.isHurried = true; this.beginLater(id, finger); }
+  private bringHome(id: number, finger: Finger) {
+    if (!this.late.length) this.isLateFromAfar = this.view.scale > farFromHome;
+    this.view.isHurried = true;
+    this.beginLater(id, finger);
+  }
   private beginLater(id: number, finger: Finger) { this.lateFingers.add(id); this.later(() => this.begin(id, finger), finger.glass); }
   private begin(id: number, { glass, contact, pencil, isPrecise }: Finger) {
     if (this.glasses.size >= 2) return;
@@ -177,11 +183,12 @@ export class Chalk {
   private later(act: () => void, glass?: Pair) { this.late.push({ at: performance.now(), act, glass }); }
   private get isLateTap() {
     const [first, ...others] = this.late.flatMap(({ glass }) => glass ? [glass] : []);
-    return !this.lateFingers.size && !!first && others.every(glass => gap(glass, first) < tapSlack);
+    return this.isLateFromAfar && !this.lateFingers.size && !!first && others.every(glass => gap(glass, first) < tapSlack);
   }
   private catchUp() {
     if (this.isComingHome) {
       if (this.view.isTurning) return;
+      if (this.late.length && this.view.scale > nearlyHome) return this.goHome?.();
       this.isComingHome = this.view.isHurried = false;
       if (this.isLateTap) this.late = [];
     }

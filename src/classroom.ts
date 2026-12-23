@@ -23,7 +23,7 @@ const freshId = () => `${Date.now()}-${Math.random()}`;
 export type KeepResult = 'kept' | 'empty' | 'full' | 'failed' | 'busy';
 export interface Classroom {
   readonly strokes: readonly Stroke[];
-  replay(letter: readonly Stroke[]): (() => void) | null;
+  replay(letter: readonly Stroke[]): Promise<(() => void) | null>;
   wipe(): Promise<boolean>;
   undo(): Promise<void>;
   keep(): Promise<KeepResult>;
@@ -81,14 +81,14 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   function lay(strokes: Stroke[]): Promise<void> {
     if (!strokes.length) return Promise.resolve();
     speaker.isMuffled = true;
-    const isWhole = !whole || whole === strokes;
+    const held = chalk.heldChalk, isWhole = !whole || whole === strokes;
     if (isWhole) holdWhole(strokes);
     board.forgetSteps();
     return new Promise(done => {
       endLaying = done;
       reading = new Reading(chalk, strokes, false, () => {
         reading = null; speaker.isMuffled = false;
-        chalk.freshTools(); chalk.log.fill(strokes);
+        chalk.freshTools(held); chalk.log.fill(strokes);
         if (isWhole) holdWhole(null);
         endLaying = null; done();
       });
@@ -101,11 +101,11 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     while (reading?.isInstant && performance.now() < until) { reading.update(step); chalk.update(step); }
   }
 
-  function clearBoard() {
+  function clearBoard(held = chalk.heldChalk) {
     speaker.hush();
     reading = null; speaker.isMuffled = false;
     endLaying?.(); endLaying = null; holdWhole(null);
-    chalk.freshTools(); chalk.log.clear(); board.layOut(); board.openSome(Infinity);
+    chalk.freshTools(held); chalk.log.clear(); board.layOut(); board.openSome(Infinity);
     keeper?.startOver(); board.touched.clear();
   }
 
@@ -139,7 +139,10 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     return 'kept';
   }
 
+  async function whenHome() { while (chalk.isHoldingBack && !isStopped) await new Promise(requestAnimationFrame); }
+
   async function takeDown(slot: number) {
+    await whenHome();
     const note = notes.at(slot);
     if (!note || isMoving || reading) return;
     if (!keeper) return location.assign(location.pathname);
@@ -317,19 +320,19 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   requestAnimationFrame(tick);
 
   const isFree = () => isReady && !isStopped && !reading && !isMoving && !chalk.isWaitingToWrite && !chalk.isHoldingBack;
-  const whenHome = async () => { while (chalk.isHoldingBack && !isStopped) await new Promise(requestAnimationFrame); };
   return {
     get strokes() { return reading?.movesView ? reading.strokes : whole ?? chalk.log.strokes; },
 
-    replay(letter) {
+    async replay(letter) {
+      await whenHome();
       if (!isReady || isStopped || chalk.isWaitingToWrite || !letter.length) return null;
       input.clear(); chalk.settle();
-      const written = hasOwnWriting ? [...whole ?? chalk.log.strokes] : null;
+      const held = chalk.heldChalk, written = hasOwnWriting ? [...whole ?? chalk.log.strokes] : null;
       if (written) letterNote = freshId();
       hasOwnWriting = false;
       if (chalk.log.strokes.length || reading) clearBoard();
       reading = new Reading(chalk, letter, true, () => { reading = null; });
-      return written && (() => { clearBoard(); hasOwnWriting = true; void lay(written); });
+      return written && (() => { clearBoard(held); hasOwnWriting = true; void lay(written); });
     },
 
     async wipe() {

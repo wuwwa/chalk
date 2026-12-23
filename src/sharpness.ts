@@ -36,7 +36,7 @@ export class Sharpness {
     }
     this.cleanWindows = pace < cleanFrame ? this.cleanWindows + 1 : 0;
     if (this.ceiling >= this.sharpest || this.cleanWindows < this.retryAfter) return;
-    this.retryAfter *= 2; this.cleanWindows = 0; this.ceiling = Math.min(this.sharpest, this.ceiling / stepDown);
+    this.retryAfter *= 2; this.cleanWindows = 0; this.isCapped = false; this.ceiling = Math.min(this.sharpest, this.ceiling / stepDown);
   }
 
   private stepDown(ratio: number) { this.ceiling = Math.max(this.plainest, Math.min(this.ceiling, ratio) * stepDown); }
