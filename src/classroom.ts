@@ -1,5 +1,5 @@
 import { ChalkBoard } from './chalk/board';
-import { Chalk, eraserTool } from './chalk/chalk';
+import { Chalk } from './chalk/chalk';
 import { bindChalkInput } from './chalk/input';
 import { printOf } from './chalk/print';
 import { inRoom } from './chalk/slates';
@@ -351,7 +351,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       if (written) letterNote = freshId();
       hasOwnWriting = false;
       if (chalk.log.strokes.length || reading) clearBoard();
-      reading = new Reading(chalk, letter, true, () => { reading = null; });
+      reading = new Reading(chalk, letter, true, () => { reading = null; chalk.pick(chalk.heldChalk); });
       return written && (() => { clearBoard(held); hasOwnWriting = true; void lay(written); });
     },
 
@@ -359,7 +359,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       await whenHome();
       if (!isFree()) return false;
       input.clear(); chalk.settle(); stopReturning();
-      const strokes = [...chalk.log.strokes], wasWiped = board.isWiped, note = notes.get(keeper?.note ?? null), held = chalk.chosen === eraserTool ? 0 : chalk.chosen;
+      const strokes = [...chalk.log.strokes], wasWiped = board.isWiped, note = notes.get(keeper?.note ?? null), held = chalk.heldChalk;
       holdWhole(strokes);
       chalk.view.stopGlide(); chalk.view.isStill = true;
       chalk.firmness = 2.6; chalk.isWaitingToWrite = true;

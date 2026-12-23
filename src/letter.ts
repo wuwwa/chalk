@@ -96,6 +96,11 @@ export async function linkTo(strokes: readonly Stroke[]): Promise<string | null>
   return null;
 }
 
+export async function keepAnswer(strokes: readonly Stroke[]) {
+  const link = await linkTo(strokes);
+  if (link) history.replaceState(null, '', link);
+}
+
 export const hasLetter = () => location.hash.startsWith(mark);
 
 export async function openLetter(): Promise<Stroke[]> {

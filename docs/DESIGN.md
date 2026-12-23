@@ -27,6 +27,7 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - A pen in use makes the page ignore a resting palm for 8 seconds, and takes back a mark the palm had begun. The pen's
   eraser end is the eraser, and so is a mouse's right button; the chalk comes back on release.
 - The chosen tool stays in the hand until another is picked.
+- Tapping the eraser's place while holding it puts it back, and the last chalk returns to the hand.
 - The grain belongs to the board, so going over a line fills it in.
 - Rubbing a small spot uses the eraser's corner, so one letter can go; a wider rub lays the whole felt down.
 - Writing always wins: near the ledge only a press on a tool takes it, and the joint never grabs.
@@ -76,6 +77,8 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
   finger uses, so the sound, dust and booms are real, not a recording.
 - Playback needs a tap first, because browsers stay silent until then. Another tap hurries it along.
 - A letter opens on its own board. The reader's own board is not touched.
+- What the reader adds is kept in the page's own address, so a reload or Back still has it. They are handed a chalk, never the
+  eraser the writer happened to finish with.
 - Long boards play faster to stay near 40 seconds. The whole room runs several steps a frame, so every landing still counts.
 - Keep during playback finishes the letter at once and keeps it.
 

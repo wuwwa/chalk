@@ -1,11 +1,11 @@
 import { openClassroom, type Classroom } from './classroom';
 import type { Stroke } from './chalk/strokes';
-import { hasLetter, linkTo, openLetter } from './letter';
+import { hasLetter, keepAnswer, linkTo, openLetter } from './letter';
 import { Notice } from './notice';
 import { keepForOffline } from './offline';
 import { Speaker } from './speaker';
 
-const soundKey = 'chalk-sound', undoHeldFor = 450, undoEvery = 130;
+const soundKey = 'chalk-sound', undoHeldFor = 450, undoEvery = 130, answerEvery = 1200;
 const part = <Kind extends HTMLElement>(id: string) => document.getElementById(id) as Kind;
 const canvas = part<HTMLCanvasElement>('board'), sound = part<HTMLButtonElement>('sound'), trouble = part('trouble');
 
@@ -167,11 +167,15 @@ async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
   part('wipe').hidden = part('keep').hidden = !!letter;
   const classroom = openClassroom({
-    canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => notice.close(), onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
+    canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
     onChoose: tool => tell(toolNames[tool]), onNotes: slots => listNotes(classroom, slots),
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
   });
+  let saving = 0;
+  function answered() {
+    if (!saving) saving = window.setTimeout(() => { saving = 0; void keepAnswer(classroom.strokes).catch(() => {}); }, answerEvery);
+  }
   bindSound(speaker, isSoundOn);
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
   part('save').addEventListener('click', () => void savePicture(classroom));
