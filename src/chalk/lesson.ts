@@ -220,6 +220,15 @@ function arcs([px, py]: Pair, radius: number, from: number, to: number, bite: nu
   });
 }
 
+export function wipedSweeps(): Sweep[] {
+  const random = new Chance(41), rows = Math.ceil(layout.loop / 0.56), edge = layout.boardWidth / 2;
+  return Array.from({ length: rows }, (_, row) => {
+    const level = layout.boardTop - row * layout.loop / rows, side = row % 2 ? 1 : -1, sag = random.range(0.05, 0.2), bow = random.range(0.1, 0.45);
+    const path = Array.from({ length: 13 }, (_, step): Pair => [side * edge * (step / 6 - 1), level - sag * step / 12 + bow * Math.sin(step / 12 * Math.PI)]);
+    return { path, facing: 1.38, halves: [0.66, 0.21], bite: random.range(2.0, 3.0) };
+  });
+}
+
 export function lessonSweeps(): Sweep[] {
   const random = new Chance(88);
   return [0, 7.95, 13.2].flatMap(down => stations.flatMap(([x, strength], index) => [0, 1, 2, 3].flatMap(row => {

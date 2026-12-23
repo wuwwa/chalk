@@ -28,15 +28,18 @@ export class Chalk {
   firmness = 1;
   isViewHeld = false;
   isVisiting = false;
+  isComingHome = false;
+  goHome: (() => void) | null = null;
+  get isHoldingBack() { return this.isComingHome && this.late.length > 0; }
   isWaitingToWrite = false;
-  private late: { at: number; act: () => void }[] = [];
+  private late: { at: number; glass?: Pair; act: () => void }[] = [];
   private readonly lateFingers = new Set<number>();
   private isPrecise = false;
   unseenRoll: number | null = null;
   wrote: (() => void) | null = null;
   interrupted: (() => void) | null = null;
   slateTapped: ((slot: number) => void) | null = null;
-  private tapping: { slot: number; glass: Pair } | null = null;
+  private tapping: { slot: number; glass: Pair; passing: Finger | null } | null = null;
   private sticks = chalks.map((_, index) => new ChalkStick(index));
   private eraser = new ChalkEraser();
   private dust = new ChalkDust();
@@ -65,20 +68,22 @@ export class Chalk {
   framed(aspect: number) { if (aspect > 0) this.view.aspect = aspect; }
 
   freshTools() {
+    const held = this.chosen === eraserTool ? 0 : this.chosen, wasChosen = this.chosen;
     this.dropFingers();
-    this.hand = null; this.piece = null; this.chosen = 0;
+    this.hand = null; this.piece = null; this.chosen = held;
     this.tempo = this.firmness = 1; this.isViewHeld = false; this.unseenRoll = null; this.interrupted = null;
     this.sticks = chalks.map((_, index) => new ChalkStick(index));
     this.eraser = new ChalkEraser(); this.dust = new ChalkDust(); this.force = new ChalkForce();
     this.dust.isCalm = this.isCalm;
     this.homes.fill(0); this.homeSpeeds.fill(0);
-    this.readyTools(); this.sticks[0].holdReady(); this.onChoose(0);
+    this.readyTools(); this.sticks[held].holdReady();
+    if (held !== wasChosen) this.onChoose(held);
   }
 
   calm(isCalm: boolean) { this.isCalm = this.view.isCalm = this.dust.isCalm = this.stage.isCalm = this.stage.slates.isCalm = isCalm; }
   letGo() { this.lateFingers.forEach(id => this.later(() => this.end(id))); this.lateFingers.clear(); this.dropFingers(); }
   private dropFingers() { this.tapping = null; for (const id of [...this.glasses.keys()]) this.ended(id); this.isMoving = false; this.view.hold([]); }
-  settle() { if (this.hand) this.finish(); this.log.end(); }
+  settle() { if (this.hand) this.finishWriting(this.hand); this.log.end(); }
   abandon() { this.late = []; this.lateFingers.clear(); if (this.hand) this.discard(this.hand); this.letGo(); }
   private discard(hand: Hand) {
     if (hand.isOverLedge || !this.board.takeBack()) return this.travel();
@@ -106,15 +111,19 @@ export class Chalk {
 
   began(id: number, { glass, contact, pencil, isPrecise }: Finger) {
     if (this.interrupted) {
-      if (this.isWaitingToWrite) { this.lateFingers.add(id); this.later(() => this.begin(id, { glass, contact, pencil, isPrecise })); }
+      if (this.isWaitingToWrite) this.beginLater(id, { glass, contact, pencil, isPrecise });
       return this.interrupted();
     }
+    if (this.isVisiting && !this.glasses.size && this.slotAt(glass) === null) this.goHome?.();
+    if (this.isComingHome) return this.bringHome(id, { glass, contact, pencil, isPrecise });
     this.catchUp();
     this.begin(id, { glass, contact, pencil, isPrecise });
   }
+  private bringHome(id: number, finger: Finger) { this.view.isHurried = true; this.beginLater(id, finger); }
+  private beginLater(id: number, finger: Finger) { this.lateFingers.add(id); this.later(() => this.begin(id, finger), finger.glass); }
   private begin(id: number, { glass, contact, pencil, isPrecise }: Finger) {
     if (this.glasses.size >= 2) return;
-    if (this.isVisiting && this.feelAt(glass) === 'write') { this.isVisiting = false; return this.view.comeTo(this.view.spot(glass)); }
+    const passing = this.isVisiting ? { glass, contact, pencil, isPrecise } : null;
     this.isVisiting = false; this.isPrecise = isPrecise;
     if (this.hand && !this.glasses.size) this.finishWriting(this.hand);
     if (!this.glasses.size) this.force.touched(contact, pencil);
@@ -122,7 +131,7 @@ export class Chalk {
     if (this.glasses.size > 1) { this.tapping = null; return this.travel(); }
     this.view.stopGlide();
     const { view } = this, place = view.spot(glass), slot = this.slotAt(glass);
-    if (slot !== null) { this.tapping = { slot, glass }; return this.travel(); }
+    if (slot !== null) { this.tapping = { slot, glass, passing }; return this.travel(); }
     if (this.isOnLedge(glass)) {
       const tool = this.toolAt(glass);
       if (tool === null) this.travel(); else this.take(tool, place, glass);
@@ -136,13 +145,18 @@ export class Chalk {
   }
 
   moved(id: number, finger: Finger) {
-    if (this.lateFingers.has(id)) return this.later(() => this.move(id, finger));
+    if (this.lateFingers.has(id)) return this.later(() => this.move(id, finger), finger.glass);
     this.move(id, finger);
   }
-  private move(id: number, { glass, contact, pencil }: Finger) {
+  private move(id: number, finger: Finger) {
+    const { glass, contact, pencil } = finger;
     if (!this.glasses.has(id)) return;
     this.glasses.set(id, glass);
-    if (this.tapping && gap(glass, this.tapping.glass) > tapSlack) this.tapping = null;
+    if (this.tapping && gap(glass, this.tapping.glass) > tapSlack) {
+      const { passing } = this.tapping;
+      this.tapping = null;
+      if (passing) return this.writePast(id, passing, finger);
+    }
     if (this.isMoving) return this.view.drag([...this.glasses.values()]);
     this.force.touched(contact, pencil);
     if (!this.hand || this.hand.isLifted) return;
@@ -150,12 +164,27 @@ export class Chalk {
     this.hand.glass = glass;
   }
 
+  private writePast(id: number, begun: Finger, reached: Finger) {
+    this.glasses.delete(id); this.isMoving = false; this.view.hold([]);
+    this.goHome?.();
+    this.bringHome(id, begun); this.moved(id, reached);
+  }
+
   ended(id: number) {
     if (this.lateFingers.delete(id)) return this.later(() => this.end(id));
     this.end(id);
   }
-  private later(act: () => void) { this.late.push({ at: performance.now(), act }); }
+  private later(act: () => void, glass?: Pair) { this.late.push({ at: performance.now(), act, glass }); }
+  private get isLateTap() {
+    const [first, ...others] = this.late.flatMap(({ glass }) => glass ? [glass] : []);
+    return !this.lateFingers.size && !!first && others.every(glass => gap(glass, first) < tapSlack);
+  }
   private catchUp() {
+    if (this.isComingHome) {
+      if (this.view.isTurning) return;
+      this.isComingHome = this.view.isHurried = false;
+      if (this.isLateTap) this.late = [];
+    }
     if (!this.late.length || this.interrupted || this.isWaitingToWrite) return;
     const { late } = this;
     let last = late[0].at;
@@ -524,7 +553,7 @@ export class Chalk {
       if (!hand.isGuided) board.beginStep();
       this.log.begin(hand.tool, this.onLoop(goal), 0.5);
       const shed = eraser.beat(), place: Pair = [eraser.centre[0], eraser.centre[1]];
-      voice.feltLanded(shed); if (!this.force.script) board.printFelt([...eraser.contact], eraser.turn, eraser.halves, shed); dust.beat(place, eraser.turn, this.force.script ? shed : shed * 0.4); stage.knock(0.25 + 0.5 * shed);
+      voice.feltLanded(shed); if (!this.force.script) board.printFelt([...eraser.contact], eraser.turn, eraser.halves, shed); dust.beat(place, eraser.turn, this.force.script ? shed : shed * 0.16); stage.knock(0.25 + 0.5 * shed);
     }
     if (wasWiping) {
       const { contact, halves } = eraser, sharpness = layout.eraserHalf[0] / halves[0], lift: Pair = [contact[0] - goal[0], contact[1] - goal[1]], raised = ([x, y]: Pair): Pair => [x + lift[0], y + lift[1]];

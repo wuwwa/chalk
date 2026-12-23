@@ -4,7 +4,7 @@ import { add, after, around, between, blend, swung, times, unit, type Turn } fro
 export interface Pose { tip: Place; axis: Place }
 type Course = 'resting' | 'striking' | 'drawing' | 'carried' | 'waiting' | 'homing';
 
-const strikeTime = 0.034, homeTime = 0.42, shortest = 0.24, wearPerUnit = 0.0032;
+const strikeTime = 0.034, pickedUpClock = 0.55, homeTime = 0.42, shortest = 0.24, wearPerUnit = 0.0032;
 const yaws = [0.05, -0.09, 0.12, -0.04, 0.015], depths = [0.03, -0.02, -0.06, 0.05, 0];
 
 function moved(from: Pose, to: Pose, t: number, lift = 0): Pose {
@@ -49,7 +49,11 @@ export class ChalkStick {
   private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }
   strike() { this.set('striking'); }
   carry() { this.set('carried'); }
-  release() { this.set('waiting'); }
+  release() {
+    const isPickedUp = this.course === 'carried' || this.course === 'resting' || this.course === 'homing';
+    this.set('waiting');
+    if (isPickedUp) this.clock = pickedUpClock;
+  }
   putAway() { if (this.course === 'waiting') this.set('homing'); }
   holdReady() { this.set('waiting'); this.clock = 1; this.pose = this.ready ? { tip: this.ready, axis: layout.heldAxis } : this.rest; }
 

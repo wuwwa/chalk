@@ -2,7 +2,7 @@ import { boardPasses, type BoardPass } from './board-shaders';
 import { dropSheet, makeSheet, Program, wholeSheet, type Sheet } from './gl';
 import { chalks, dabLimit, gap, layout, type ChalkMake, type Four, type Pair, type Place } from './layout';
 import { History, poolSlots } from './history';
-import { lessonInk, lessonSweeps } from './lesson';
+import { lessonInk, lessonSweeps, wipedSweeps } from './lesson';
 import { Trace, type Dab } from './trace';
 
 const scratchSide = 1024, longestWipe = 1.2, smearReach = 0.62, finest = { roomy: 200, small: 180 }, tileSide = 256, look = 5;
@@ -18,6 +18,7 @@ export class ChalkBoard {
   readonly ground: Sheet;
   readonly touched = new Set<number>();
   roll = 0;
+  isWiped = false;
   trace = new Trace();
   private readonly before: Sheet;
   private readonly pool: Sheet;
@@ -68,7 +69,7 @@ export class ChalkBoard {
       () => this.loadInk(),
       ...tiles.map(tile => () => this.run('layLesson', { colour }, tile, { keepsOld: false })),
       () => { this.hasGround = true; this.dropInk(); },
-      ...lessonSweeps().map(sweep => () => {
+      ...[...lessonSweeps(), ...this.isWiped ? wipedSweeps() : []].map(sweep => () => {
         for (let index = 1; index < sweep.path.length; index++) this.wipeLoop(sweep.path[index - 1], sweep.path[index], sweep.facing, sweep.halves, sweep.bite);
       }),
     ];

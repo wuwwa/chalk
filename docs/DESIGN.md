@@ -89,5 +89,9 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
 - A stroke begun during a wipe is held and drawn when the wipe ends. The board cannot be pulled while it is being wiped.
 - Save makes a picture of all the writing, one view above another when it is taller than the
   window, split between lines, without tools or dust in the way.
-- The wall holds `slotCount` slates. With a full wall, taking one down swaps it with the board.
+- The wall holds `slotCount` slates. With a full wall, Keep shows the wall and stays
+  there, and taking one down swaps it with the board.
+- During the look at the wall after Keep, a stroke anywhere means the next note: the view hurries home and the stroke is
+  laid when it arrives, never lost. Only a tap on a slate opens it. Buttons wait for held strokes too.
+- Keep leaves the chosen chalk in the hand, and once the board has been wiped the old sums do not come back.
 - When the opening board changes, raise `look` in `board.ts`: saved boards are then rebuilt from their strokes.

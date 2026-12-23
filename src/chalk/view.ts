@@ -20,6 +20,7 @@ export class ChalkView {
   private glideTo: number | null = null;
   private glideWait = 0;
   private dwell = 0;
+  isHurried = false;
 
   get goalRoll() { return this.aim?.roll ?? this.roll; }
   get isWide() { return (this.aim?.height ?? this.height) > 13; }
@@ -187,11 +188,11 @@ export class ChalkView {
   }
 
   private approach(aim: NonNullable<ChalkView['aim']>, dt: number) {
-    const near = toward(4.2, dt);
+    const near = toward(this.isHurried ? 11 : 4.2, dt), slack = this.isHurried ? 0.008 : 0.003;
     this.height *= (aim.height / this.height) ** near;
     this.centre = [this.centre[0] + (aim.across - this.centre[0]) * near, this.level];
     this.roll += (aim.roll - this.roll) * near;
-    if (Math.max(Math.abs(aim.across - this.centre[0]), Math.abs(aim.roll - this.roll)) < 0.003 * aim.height && Math.abs(aim.height / this.height - 1) < 0.003) this.aim = null;
+    if (Math.max(Math.abs(aim.across - this.centre[0]), Math.abs(aim.roll - this.roll)) < slack * aim.height && Math.abs(aim.height / this.height - 1) < slack) this.aim = null;
   }
 
   private coast(dt: number) {
