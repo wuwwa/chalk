@@ -1,4 +1,7 @@
 import { openClassroom, type Classroom } from './classroom';
+import type { Stroke } from './chalk/strokes';
+import { hasLetter, linkTo, openLetter } from './letter';
+import { Notice } from './notice';
 import { Speaker } from './speaker';
 
 const soundKey = 'chalk-sound';
@@ -30,14 +33,71 @@ async function savePicture(classroom: Classroom) {
   setTimeout(() => URL.revokeObjectURL(address), 10_000);
 }
 
-trouble.querySelector('button')!.addEventListener('click', () => location.reload());
+const notice = new Notice(part('notice'));
 
-try {
-  const isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
-  const classroom = openClassroom({ canvas, cursor: part('cursor'), speaker, onOpen: () => canvas.classList.add('is-open'), onTrouble: showTrouble });
-  bindSound(speaker, isSoundOn);
-  part('save').addEventListener('click', () => void savePicture(classroom));
-  part('again').addEventListener('click', () => classroom.startAgain());
-} catch (error) {
-  showTrouble(error instanceof Error ? error.message : 'Chalk could not start.');
+async function copyLink(link: Promise<string>) {
+  const text = link.then(address => new Blob([address], { type: 'text/plain' }));
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]); }
+  catch { if (!copiedBySelection(await link)) throw new Error('Copying was refused.'); }
 }
+
+function copiedBySelection(text: string) {
+  const field = document.createElement('textarea');
+  field.value = text; field.className = 'unseen'; field.readOnly = true;
+  document.body.append(field); field.select();
+  const isCopied = document.execCommand('copy');
+  field.remove();
+  return isCopied;
+}
+
+async function share(strokes: readonly Stroke[]) {
+  if (!strokes.length) return notice.say('Nothing written yet');
+  let isTooLong = false;
+  const link = linkTo(strokes).then(address => {
+    isTooLong = !address;
+    if (!address) throw new Error('The letter is too long for a link.');
+    return address;
+  });
+  try {
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) return await navigator.share({ url: await link });
+    await copyLink(link);
+    notice.say('Link copied');
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return;
+    notice.say(isTooLong ? 'Too much for one link' : 'Could not copy the link');
+  }
+}
+
+async function receivedLetter(): Promise<Stroke[] | null> {
+  if (!hasLetter()) return null;
+  try { return await openLetter(); } catch { notice.say('This link is broken'); return null; }
+}
+
+function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
+  const play = part<HTMLButtonElement>('play');
+  part('mine').hidden = play.hidden = false;
+  play.addEventListener('click', () => { play.hidden = true; canvas.focus({ preventScroll: true }); classroom.read(letter); });
+}
+
+async function startAgain(classroom: Classroom, letter: readonly Stroke[] | null) {
+  const hadWriting = classroom.strokes.length > 0;
+  await classroom.startAgain();
+  if (letter) { part('play').hidden = true; classroom.read(letter); }
+  else if (hadWriting) notice.offerUndo('Board cleared', () => void classroom.undo(), () => classroom.forget());
+}
+
+async function open() {
+  const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
+  const classroom = openClassroom({
+    canvas, cursor: part('cursor'), speaker, isKept: !letter, onTrouble: showTrouble, onDraw: () => notice.close(),
+    onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
+  });
+  bindSound(speaker, isSoundOn);
+  part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
+  part('save').addEventListener('click', () => void savePicture(classroom));
+  part('again').addEventListener('click', () => void startAgain(classroom, letter));
+}
+
+trouble.querySelector('button')!.addEventListener('click', () => location.reload());
+window.addEventListener('hashchange', () => location.reload());
+open().catch(error => showTrouble(error instanceof Error ? error.message : 'Chalk could not start.'));

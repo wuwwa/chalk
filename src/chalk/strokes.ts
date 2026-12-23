@@ -1,0 +1,60 @@
+import type { Pair } from './layout';
+
+export interface Touch { place: Pair; press: number; after: number }
+export interface Stroke { tool: number; pause: number; touches: Touch[] }
+
+const looseness = 0.012, pressWeight = 0.08;
+
+export class StrokeLog {
+  strokes: Stroke[] = [];
+  private open: Stroke | null = null;
+  private idle = 0;
+
+  wait(dt: number) { if (!this.open) this.idle += dt; }
+  begin(tool: number, place: Pair, press: number) {
+    this.end();
+    this.open = { tool, pause: this.idle, touches: [{ place, press, after: 0 }] };
+    this.idle = 0;
+  }
+  move(places: readonly Pair[], press: number, dt: number) {
+    const { open } = this;
+    if (!open) return;
+    if (!places.length) open.touches.push({ place: open.touches[open.touches.length - 1].place, press, after: dt });
+    for (const place of places) open.touches.push({ place, press, after: dt / places.length });
+  }
+  end() {
+    if (this.open) this.strokes.push({ ...this.open, touches: thinned(this.open.touches, looseness) });
+    this.open = null;
+  }
+  drop() { this.open = null; }
+  clear() { this.strokes = []; this.open = null; this.idle = 0; }
+}
+
+export function thinned(touches: readonly Touch[], tolerance: number): Touch[] {
+  const keeps = new Set([0, touches.length - 1]), spans: Pair[] = [[0, touches.length - 1]];
+  while (spans.length) {
+    const [first, last] = spans.pop()!;
+    let worst = tolerance, split = -1;
+    for (let index = first + 1; index < last; index++) {
+      const away = strayed(touches[index], touches[first], touches[last]);
+      if (away > worst) { worst = away; split = index; }
+    }
+    if (split < 0) continue;
+    keeps.add(split);
+    spans.push([first, split], [split, last]);
+  }
+  const kept: Touch[] = [];
+  let after = 0;
+  touches.forEach((touch, index) => {
+    after += touch.after;
+    if (keeps.has(index)) { kept.push({ ...touch, after }); after = 0; }
+  });
+  return kept;
+}
+
+function strayed({ place: [x, y], press }: Touch, from: Touch, to: Touch) {
+  const wide = to.place[0] - from.place[0], tall = to.place[1] - from.place[1], size = wide * wide + tall * tall;
+  const share = size > 0 ? Math.min(1, Math.max(0, ((x - from.place[0]) * wide + (y - from.place[1]) * tall) / size)) : 0;
+  const pressed = from.press + (to.press - from.press) * share;
+  return Math.hypot(x - from.place[0] - wide * share, y - from.place[1] - tall * share) + Math.abs(press - pressed) * pressWeight;
+}

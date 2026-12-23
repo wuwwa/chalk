@@ -6,6 +6,8 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 
 - `src/main.ts`, `src/classroom.ts`: the page, its buttons, and the frame loop.
 - `src/speaker.ts`, `src/haptics.ts`: audio output and phone vibration.
+- `src/keeper.ts`: keeps the board between visits, in the browser's own storage. Only the tiles that changed are saved.
+- `src/letter.ts`, `src/reading.ts`: a board packed into a link, and the hand that writes it out again.
 - `src/chalk/chalk.ts`: the hand. Which tool is held, and what each stroke does to the board, dust, sound and view.
 - `src/chalk/board.ts`, `board-shaders.ts`: the board's surface, kept as textures and painted patch by patch.
 - `src/chalk/stage.ts`, `scene-shaders.ts`, `room-*.ts`: everything seen.
@@ -38,3 +40,13 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 
 Drawing resolution starts at up to twice the screen's points and steps down by itself after a run of slow frames.
 Touch devices use smaller textures.
+
+## Links
+
+- A link holds the strokes themselves, after the `#`, so nothing is uploaded and no server sees it.
+- Strokes are kept as places, pressure and timing, thinned to about 2 mm. Playback feeds them to the same hand that a
+  finger uses, so the sound, dust and booms are real, not a recording.
+- Playback needs a tap first, because browsers stay silent until then. Another tap hurries it along.
+- A letter opens on its own board. The reader's own board is not touched.
+- Long boards play faster, up to four times, to stay near 40 seconds.
+- Start again can be undone for 8 seconds, or until the next stroke.

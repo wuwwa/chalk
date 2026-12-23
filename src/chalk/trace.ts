@@ -25,6 +25,15 @@ export class Trace {
     return copy;
   }
 
+  pack(): Uint8Array<ArrayBuffer> {
+    this.lifted();
+    return Uint8Array.from([...this.coat, ...this.film], share => Math.round(clamp(share, 0, 1) * 255));
+  }
+  unpack(bytes: Uint8Array) {
+    if (bytes.length !== this.coat.length * 2) return;
+    this.coat.forEach((_, index) => { this.coat[index] = bytes[index] / 255; this.film[index] = bytes[this.coat.length + index] / 255; });
+  }
+
   ground([x, y]: Pair): Ground {
     const column = Math.floor((x - left) / cell), row = Math.floor((y - bottom) / cell);
     if (column < 0 || row < 0 || column >= columns || row >= rows) return bare;

@@ -4,6 +4,7 @@ const plain = 0.48, poundWithin = 0.6, leanAfter = 0.16;
 
 export class ChalkForce {
   press = plain;
+  script: { press: number; isStill: boolean } | null = null;
   private lean = 0;
   private usualRadius = 0;
   private radius = 0;
@@ -22,6 +23,7 @@ export class ChalkForce {
   tapped(place: Pair) { this.sinceTap = 0; this.lastTap = place; }
 
   land(place: Pair, sinceLift: number, scale: number) {
+    if (this.script) return this.press = this.script.press;
     const isPounding = this.sinceTap < poundWithin && gap(place, this.lastTap) < 0.9 * scale;
     this.pounds = isPounding ? this.pounds + 1 : 0;
     const power = isPounding ? 0.46 + 0.16 * this.pounds : 0.34 + 0.24 * smooth(0.25, 1.2, sinceLift);
@@ -34,6 +36,7 @@ export class ChalkForce {
 
   update(pace: number, moved: number, dt: number) {
     if (dt <= 0) return;
+    if (this.script) { this.press = this.script.press; return; }
     this.usualRadius += (this.radius - this.usualRadius) * toward(0.22, dt);
     this.still = pace < 0.7 ? this.still + dt : 0;
     if (this.still > leanAfter) this.lean = Math.min(1, this.lean + dt / 0.5); else this.lean *= Math.exp(-moved * 0.55 - dt * 0.25);
@@ -43,5 +46,5 @@ export class ChalkForce {
     this.press += (clamp(goal, 0.04, 1) - this.press) * toward(goal > this.press ? 13 : 42, dt);
   }
 
-  get isGrinding() { return this.still > leanAfter && this.lean < 1; }
+  get isGrinding() { return this.script ? this.script.isStill : this.still > leanAfter && this.lean < 1; }
 }

@@ -23,6 +23,9 @@
       <button id="sound" type="button" aria-label="Sound" title="Sound" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z" /><path class="waves" d="M15.500 9.200c1.400 1.600 1.400 4 0 5.600M18 6.800c2.800 3 2.800 7.400 0 10.400" /><path class="mute" d="m16 9.500 5 5m0-5-5 5" /></svg>
       </button>
+      <button id="share" type="button" aria-label="Share" title="Share">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 3.700L12 4l4 3.700M7.500 11H5.500v9h13v-9h-2" /></svg>
+      </button>
       <button id="save" type="button" aria-label="Save picture" title="Save picture">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.500-4.200L12 15.200l4.500-4.400M5 19.500h14" /></svg>
       </button>
@@ -30,6 +33,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 9.200A7.200 7.200 0 1 1 4.800 13M5 4.800v4.700h4.700" /></svg>
       </button>
     </nav>
+    <a id="mine" href="./" hidden>My board</a>
+    <button id="play" type="button" aria-label="Play" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z" /></svg></button>
+    <div id="notice" role="status"><span></span><button type="button" hidden>Undo</button></div>
     <div id="trouble" role="alert" hidden><p></p><button type="button">Try again</button></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -4,7 +4,7 @@ import { chalks, dabLimit, gap, layout, type ChalkMake, type Four, type Pair, ty
 import { lessonInk, lessonSweeps } from './lesson';
 import { Trace, type Dab } from './trace';
 
-const scratchSide = 1024, longestWipe = 1.2, smearReach = 0.62, finest = 240;
+const scratchSide = 1024, longestWipe = 1.2, smearReach = 0.62, finest = 240, tileSide = 256;
 const names = Object.keys(boardPasses) as BoardPass[];
 
 interface Patch { x: number; y: number; width: number; height: number }
@@ -14,11 +14,13 @@ const none: Four = [0, 0, 0, 0];
 export class ChalkBoard {
   readonly live: Sheet;
   readonly ground: Sheet;
+  readonly touched = new Set<number>();
   trace = new Trace();
   private traceBefore = this.trace;
   private readonly before: Sheet;
   private readonly memory: Sheet;
   private readonly density: number;
+  private readonly grainOfTile: number;
   private readonly passes: Record<BoardPass, Program>;
   private readonly ink: WebGLTexture;
   private remembered: Patch | null = null;
@@ -31,6 +33,8 @@ export class ChalkBoard {
     const width = Math.floor(layout.boardWidth * this.density), height = Math.floor(layout.boardHeight * this.density);
     this.live = makeSheet(gl, deep, width, height);
     this.ground = makeSheet(gl, gl.RGBA8, width, height);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.live.frame);
+    this.grainOfTile = deep === gl.RGBA8 ? gl.UNSIGNED_BYTE : gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.HALF_FLOAT ? gl.HALF_FLOAT : gl.FLOAT;
     this.before = makeSheet(gl, deep, scratchSide, scratchSide);
     this.memory = makeSheet(gl, deep, scratchSide, scratchSide);
     this.passes = Object.fromEntries(names.map(name => [name, new Program(gl, wholeSheet, boardPasses[name])])) as Record<BoardPass, Program>;
@@ -39,6 +43,7 @@ export class ChalkBoard {
   }
 
   get programs() { return Object.values(this.passes); }
+  get shape() { return [this.live.width, this.live.height, this.grainOfTile, tileSide].join(' '); }
   get isOpen() { return !this.opening.length; }
 
   openSome(milliseconds: number) {
@@ -69,6 +74,7 @@ export class ChalkBoard {
   takeBack() {
     if (!this.remembered) return;
     this.copy(this.memory, this.live, this.remembered, false);
+    this.touch(this.remembered);
     this.trace = this.traceBefore; this.remembered = null;
   }
 
@@ -120,6 +126,40 @@ export class ChalkBoard {
     if (patch) this.run('printFelt', { corner: amount, colour: [...chalks[0].colour, 1], tool: [x, y, Math.cos(facing), Math.sin(facing)], motion: [0, 0, ...layout.eraserHalf] }, patch);
   }
 
+  async readTile(tile: number): Promise<Uint8Array<ArrayBuffer>> {
+    const { gl, grainOfTile } = this, { x, y, width, height } = this.tileAt(tile), size = grainOfTile === gl.UNSIGNED_BYTE ? 4 : grainOfTile === gl.HALF_FLOAT ? 8 : 16;
+    const bytes = new Uint8Array(width * height * size), holder = gl.createBuffer();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.live.frame);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, holder); gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes.length, gl.STREAM_READ);
+    gl.readPixels(x, y, width, height, gl.RGBA, grainOfTile, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
+    gl.flush();
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(done => setTimeout(done, 8));
+    gl.deleteSync(fence);
+    if (gl.isContextLost()) throw new Error('The graphics were interrupted.');
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, holder); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.deleteBuffer(holder);
+    return bytes;
+  }
+
+  writeTile(tile: number, bytes: Uint8Array) {
+    const { gl, grainOfTile } = this, { x, y, width, height } = this.tileAt(tile), { buffer } = bytes;
+    const grains = grainOfTile === gl.UNSIGNED_BYTE ? bytes : grainOfTile === gl.HALF_FLOAT ? new Uint16Array(buffer) : new Float32Array(buffer);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.live.texture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RGBA, grainOfTile, grains);
+  }
+
+  private get tilesAcross() { return Math.ceil(this.live.width / tileSide); }
+  private tileAt(tile: number): Patch {
+    const x = tile % this.tilesAcross * tileSide, y = Math.floor(tile / this.tilesAcross) * tileSide;
+    return { x, y, width: Math.min(tileSide, this.live.width - x), height: Math.min(tileSide, this.live.height - y) };
+  }
+  private touch({ x, y, width, height }: Patch) {
+    const place = (pixel: number) => Math.floor(pixel / tileSide);
+    for (let row = place(y); row <= place(y + height - 1); row++) for (let column = place(x); column <= place(x + width - 1); column++) this.touched.add(row * this.tilesAcross + column);
+  }
+
   dispose() {
     const { gl } = this;
     this.programs.forEach(program => program.dispose());
@@ -163,6 +203,7 @@ export class ChalkBoard {
     }
     const { gl } = this;
     if (keepsOld) this.copy(this.live, this.before, patch, true);
+    if (target === this.live) this.touch(patch);
     const program = this.passes[name].use();
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
     gl.viewport(0, 0, target.width, target.height);

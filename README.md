@@ -7,6 +7,9 @@ A sunlit blackboard to write on, in the browser.
 Slow lines are dense, fast ones show the grain of the board. Pound one spot and the stick snaps. The eraser smears before
 it cleans. Step back and the board is on the wall of a classroom.
 
+Your board is still there when you come back. Share it as a link and it writes itself out again on the other screen, stroke by
+stroke, with the sound.
+
 Everything is drawn in WebGL 2 and every sound is made live in an audio worklet. There are no image or sound files in the
 scene and no runtime dependencies.
 
