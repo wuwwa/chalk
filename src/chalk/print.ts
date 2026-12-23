@@ -2,7 +2,7 @@ import { chalks, clamp, gap, layout, type Pair } from './layout';
 import { regionOf, slate, type Region } from './slates';
 import type { Stroke } from './strokes';
 
-const lineWidth = 0.11, thinnest = 2.9, rubbedOut = 0.86, solid = 0.96, grit = 0.34;
+const lineWidth = 0.08, thinnest = 2.2, rubbedOut = 0.86, solid = 0.96, grit = 0.34;
 
 export function printOf(strokes: readonly Stroke[]): { print: Uint8Array<ArrayBuffer>; region: Region } {
   const region = regionOf(boundsOfWriting(strokes)), { printWidth, printHeight } = slate;
