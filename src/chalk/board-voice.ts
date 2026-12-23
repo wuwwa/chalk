@@ -345,15 +345,15 @@ export class BoardVoice {
   private jointPasses(force: number) {
     for (const [beat, delay] of [[1, 0], [0.7, between(0.045, 0.07)]] as const) {
       const level = force * beat;
-      this.events.puff({ centre: between(300, 360), level: 0.55 * level, decay: 0.035, q: 1.2, delay, attack: 0.001 });
-      this.events.ping({ pitch: between(205, 235), level: 0.34 * level, decay: 0.075, delay });
-      this.events.ping({ pitch: between(610, 680), level: 0.10 * level, decay: 0.03, delay });
+      this.events.puff({ centre: between(300, 360), level: 1.2 * level, decay: 0.035, q: 1.2, delay, attack: 0.001 });
+      this.events.ping({ pitch: between(205, 235), level: 0.75 * level, decay: 0.075, delay });
+      this.events.ping({ pitch: between(610, 680), level: 0.32 * level, decay: 0.03, delay });
     }
   }
 
   private rollStops(force: number) {
-    this.events.puff({ centre: 260, level: 0.5 * force, decay: 0.05, q: 1, attack: 0.003 });
-    this.events.ping({ pitch: 168, level: 0.26 * force, decay: 0.08 });
+    this.events.puff({ centre: 260, level: 1.1 * force, decay: 0.05, q: 1, attack: 0.003 });
+    this.events.ping({ pitch: 168, level: 0.6 * force, decay: 0.08 });
   }
 
   private eraserHome(force: number) {

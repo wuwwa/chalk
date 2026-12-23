@@ -80,7 +80,7 @@ export class ChalkVoice {
   putBack(isChalk: boolean) { this.say(isChalk ? 'stickHome' : 'eraserHome', isChalk ? 0.34 : 0.4); }
   crumbLanded(strength: number) { this.say('crumbFell', strength); }
   toolSettled() { this.say('settled', 0.14); }
-  jointPassed(pace: number) { const strength = 0.35 + 0.65 * smooth(1, 22, pace); this.say('jointPassed', strength); this.haptic?.('contact', strength); }
+  jointPassed(pace: number) { const strength = 0.35 + 0.65 * smooth(1, 14, pace); this.say('jointPassed', strength); this.haptic?.('contact', strength); }
   rollStopped() { this.say('rollStopped', 0.5); this.haptic?.('selection', 0.3); }
   skipped() { this.say('skipped', this.next.press); if (this.allowsTooth(0.07)) this.haptic?.('detent', 0.85); }
   crumbled() { this.say('crumbBroke', 1); if (this.allowsEdge()) this.haptic?.('detent', 1); }

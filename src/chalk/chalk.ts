@@ -17,7 +17,7 @@ interface Hand { tool: Tool; path: Pair[]; glass: Pair; line: ChalkLine | null; 
 interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean }
 
 export const eraserTool: Tool = chalks.length;
-const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, tapReach = 0.05, tapTime = 0.2, wideFrom = 13;
+const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, tapReach = 0.05, tapTime = 0.2, wideFrom = 13;
 const rollers = [layout.boardTop - layout.roller, layout.ledgeTop];
 
 export class Chalk {
@@ -54,7 +54,7 @@ export class Chalk {
   private piece: ChalkPiece | null = null;
   private time = 0;
   private daylight = 0;
-  private rolled = { at: 0, far: 0, stillFor: 0 };
+  private rolled = { at: 0, far: 0, stillFor: 0, sinceJoint: 1 };
 
   constructor(private readonly board: ChalkBoard, private readonly stage: ChalkStage, private readonly voice: ChalkVoice, private readonly onChoose: (tool: Tool) => void = () => {}) {
     this.readyTools();
@@ -225,7 +225,8 @@ export class Chalk {
     const isPassing = joints(roll).some((count, index) => count !== joints(rolled.at)[index]);
     rolled.at = roll; rolled.far += Math.abs(moved);
     rolled.stillFor = Math.abs(moved) > 0.02 * dt ? 0 : rolled.stillFor + dt;
-    if (isPassing && Math.abs(moved) < layout.section) voice.jointPassed(Math.abs(moved) / dt);
+    rolled.sinceJoint += dt;
+    if (isPassing && rolled.sinceJoint > jointRest && Math.abs(moved) < layout.section) { voice.jointPassed(Math.abs(moved) / dt); rolled.sinceJoint = 0; }
     if (rolled.stillFor < 0.05) return;
     if (rolled.far > 0.8) voice.rollStopped();
     rolled.far = 0;
