@@ -150,10 +150,7 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
   }
 
   async function formed(slot: number) {
-    chalk.isCovered = true;
-    input.setEnabled(true);
     while (stage.slates.isForming(slot) && !isStopped) await new Promise(requestAnimationFrame);
-    chalk.isCovered = false;
   }
 
   async function whenHome() { while (chalk.isHoldingBack && !isStopped) await new Promise(requestAnimationFrame); }
@@ -390,9 +387,12 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
     },
 
     async wipe() {
+      const isNextPage = chalk.turnPage();
       await whenHome();
-      if (!isFree()) return false;
-      input.clear(); chalk.settle(); stopReturning(); undone = [];
+      if (!isFree()) { if (isNextPage) chalk.endPage(); return false; }
+      if (!isNextPage) input.clear();
+      chalk.isCovered = true;
+      chalk.settle(); stopReturning(); undone = [];
       const strokes = [...chalk.log.strokes], wasWiped = board.isWiped, note = notes.get(keeper?.note ?? null), held = chalk.heldChalk;
       holdWhole(strokes);
       chalk.view.stopGlide(); chalk.view.isStill = true;
@@ -409,7 +409,7 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
       chalk.log.clear(); board.forgetSteps(); holdWhole(null);
       chalk.view.isStill = false; board.isWiped = true;
       if (keeper) { keeper.note = null; void keeper.saveWriting(); }
-      chalk.isWaitingToWrite = false;
+      chalk.isWaitingToWrite = false; chalk.endPage();
       if (note) await notes.remove(note).catch(() => {});
       if (!strokes.length) return false;
       unwipe = () => {
@@ -457,17 +457,19 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, onOpen,
     },
 
     async keep() {
+      const isNextPage = chalk.turnPage();
       await whenHome();
       if (isReady && !isStopped && reading?.movesView) await rebuild([...reading.strokes], chalk.heldChalk);
-      if (!isFree()) return 'busy';
-      input.clear(); chalk.settle(); isMoving = true; input.setEnabled(false);
+      if (!isFree()) { if (isNextPage) chalk.endPage(); return 'busy'; }
+      if (!isNextPage) input.clear();
+      chalk.settle(); isMoving = chalk.isCovered = true;
       try {
         const result = await hangBoard();
         if (result === 'kept' && !chalk.hasHeldStrokes) visitWall();
         if (result === 'full') lookAtWall();
         if (result === 'empty') { if (chalk.view.isWide) chalk.view.showBoard(); else lookAtWall(); }
         return result;
-      } finally { isMoving = false; input.setEnabled(true); }
+      } finally { isMoving = false; chalk.endPage(); }
     },
 
     get isAtStart() { return !hasOwnStrokes(); },

@@ -107,5 +107,7 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
   there, and taking one down swaps it with the board.
 - During the look at the wall after Keep, a stroke anywhere means the next note: the view hurries home and the stroke is
   laid when it arrives, never lost. Only a tap on a slate opens it. Buttons wait for held strokes too.
+- Keep or Wipe pressed while strokes are held takes only what was drawn before the press; anything after goes on the new
+  board (`turnPage` in `chalk.ts`). Keep queues strokes, it never switches input off.
 - Keep leaves the chosen chalk in the hand, and once the board has been wiped the old sums do not come back.
 - When the opening board changes, raise `look` in `board.ts`: saved boards are then rebuilt from their strokes.

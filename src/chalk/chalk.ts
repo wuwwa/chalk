@@ -36,6 +36,7 @@ export class Chalk {
   get isHoldingBack() { return this.isComingHome && this.late.length > 0; }
   get hasHeldStrokes() { return this.late.length > 0; }
   isWaitingToWrite = false;
+  private cut: ReadonlySet<number> | null = null;
   private late: { at: number; glass?: Pair; act: () => void }[] = [];
   private readonly lateFingers = new Set<number>();
   private isLateFromAfar = false;
@@ -112,7 +113,11 @@ export class Chalk {
   letGo() { this.lateFingers.forEach(id => this.later(() => this.end(id))); this.lateFingers.clear(); this.dropFingers(); }
   private dropFingers() { this.tapping = this.puttingBack = null; for (const id of [...this.glasses.keys()]) this.ended(id); this.isMoving = false; this.view.hold([]); }
   settle() { if (this.hand) this.finishWriting(this.hand); this.log.end(); }
-  abandon() { this.late = []; this.lateFingers.clear(); if (this.hand) this.discard(this.hand); this.letGo(); }
+  abandon() {
+    if (!this.cut) { this.late = []; this.lateFingers.clear(); }
+    if (this.hand) this.discard(this.hand);
+    this.letGo();
+  }
   private discard(hand: Hand) {
     if (hand.isOverLedge || !this.board.takeBack()) return this.travel();
     this.log.drop();
@@ -221,6 +226,13 @@ export class Chalk {
     this.end(id);
   }
   private later(act: () => void, glass?: Pair) { this.late.push({ at: performance.now(), act, glass }); }
+  turnPage() {
+    if (!this.isHoldingBack || this.cut) return false;
+    this.cut = new Set(this.lateFingers);
+    this.later(() => { this.isCovered = true; });
+    return true;
+  }
+  endPage() { this.isCovered = false; this.cut = null; }
   private get isLateTap() {
     const [first, ...others] = this.late.flatMap(({ glass }) => glass ? [glass] : []);
     return this.isLateFromAfar && !this.lateFingers.size && !!first && others.every(glass => gap(glass, first) < tapSlack);
@@ -231,16 +243,20 @@ export class Chalk {
       if (this.view.isTurning) return;
       if (this.late.length && this.view.scale > nearlyHome) return this.goHome?.();
       this.isComingHome = this.view.isHurried = false;
-      if (this.isLateTap) this.late = [];
+      if (this.isLateTap && !this.cut) this.late = [];
     }
     if (!this.late.length || this.interrupted || this.isWaitingToWrite) return;
-    const { late } = this;
+    const { late, cut } = this, stillDown = [...this.lateFingers];
     let last = late[0].at;
     this.late = []; this.lateFingers.clear();
-    for (const { at, act } of late) {
+    for (const [index, { at, act }] of late.entries()) {
       if (this.hand && !this.hand.isLifted) this.hand.untraced += (at - last) / 1000;
       last = at;
       act();
+      if (!this.isCovered) continue;
+      this.late = late.slice(index + 1);
+      for (const id of stillDown) if (!cut?.has(id)) this.lateFingers.add(id);
+      return;
     }
   }
   private end(id: number) {

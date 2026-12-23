@@ -153,6 +153,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   }, { signal });
   canvas.addEventListener('pointerleave', () => chalk.hover(null), { signal });
   canvas.addEventListener('pointermove', event => {
+    if (event.pointerType === 'mouse' && !isDrawing && !cursor.hidden && (event.movementX || event.movementY)) showCursor(false);
     if (event.pointerType === 'mouse') canvas.style.cursor = cursors[pointers.size && chalk.isTravelling ? 'held' : pointers.size ? 'write' : isSpaceHeld ? 'pull' : chalk.feelAt(glassAt(event.clientX, event.clientY))];
     if (!pointers.has(event.pointerId)) {
       if (event.pointerType !== 'touch' && isEnabled) { chalk.hover(glassAt(event.clientX, event.clientY)); tell(); }
