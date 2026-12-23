@@ -1,5 +1,5 @@
-import { brush } from './gl';
-import { layout, smooth, type Pair, type Place } from './layout';
+import { brush, glsl } from './gl';
+import { layout, nearestTurn, smooth, type Pair, type Place } from './layout';
 import { sun, place } from './scene-shaders';
 import { around, blend, type Turn } from './vectors';
 
@@ -14,6 +14,11 @@ const depth = layout.wallDepth + slate.thick;
 function restOf(slot: number): SlatePose {
   const tilt = (slot * 37 % 11 / 10 - 0.5) * 0.05;
   return { slot, place: [columns[slot % columns.length], heights[Math.floor(slot / columns.length)], depth], grow: 1, cover: 1, turn: around([0, 0, 1], tilt) };
+}
+
+export function inRoom({ low, high }: Region, roll: number): Region {
+  const middle = (low[1] + high[1]) / 2, shift = nearestTurn(middle, roll + 1) - middle - roll;
+  return { low: [low[0], low[1] + shift], high: [high[0], high[1] + shift] };
 }
 
 export function regionOf([low, high]: [Pair, Pair]): Region {
@@ -72,8 +77,8 @@ vec2 at = gl_FragCoord.xy / sheetSize, pixel = 1.0 / sheetSize;
 vec4 sum = vec4(0.0);
 for (int row = 0; row < 6; row++) for (int column = 0; column < 6; column++) {
     vec2 spot = at + (vec2(column, row) - 2.5) / 6.0 * pixel;
-    vec2 world = mix(region.xy, region.zw, spot), uv = vec2(world.x + 11.0, 5.0 - world.y) / vec2(22.0, 8.0);
-    if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0) sum += texture(live, uv);
+    vec2 world = mix(region.xy, region.zw, spot), uv = vec2(world.x + 11.0, 5.0 - world.y) / vec2(22.0, ${glsl(layout.loop)});
+    if (uv.x >= 0.0 && uv.x <= 1.0) sum += texture(live, uv);
 }
 sum /= 36.0;
 painted = clamp(sum, 0.0, 1.0);`);

@@ -7,7 +7,7 @@ type Trace = 'fresh' | 'pale' | 'ghost';
 interface Mark { width?: number; press?: number; trace?: Trace; yellow?: boolean; wobble?: number; isSmooth?: boolean }
 interface Script { size: number; press?: number; trace?: Trace; yellow?: boolean; climb?: number; slant?: number; care?: number; width?: number }
 
-const detail = 120;
+const detail = 110;
 const plus = (a: Pair, b: Pair): Pair => [a[0] + b[0], a[1] + b[1]];
 const same = (a: Pair, b: Pair) => a[0] === b[0] && a[1] === b[1];
 
@@ -175,16 +175,39 @@ function writeShadedEnd(hand: Hand) {
   hand.write('A a B b C c', [7.5, -2.55], { size: 0.44, press: 0.92, climb: 0.045, slant: 0, care: 0.35, width: 0.056 });
 }
 
+function writeFarSide(hand: Hand) {
+  const ghost = { trace: 'ghost' } as const;
+  hand.write('12 x 4 = 48', [-10.2, -4.9], { size: 0.6, press: 0.7, ...ghost });
+  hand.write('7 x 8 = 56', [-9.8, -6.3], { size: 0.62, press: 0.55, ...ghost });
+  hand.write('Oct', [-10.3, -8.2], { size: 0.7, press: 0.5, ...ghost });
+  hand.write('3 : 4', [-6.0, -8.0], { size: 0.6, press: 0.8, trace: 'pale' });
+  hand.write('a + b = c', [-5.2, -5.6], { size: 0.56, press: 0.6, ...ghost });
+  hand.arc([-0.6, -7.9], 1.35, 0.3, 5.9, 0.6, 'ghost');
+  hand.stroke([[-2.4, -7.9], [1.5, -7.86]], { press: 0.5, ...ghost });
+  hand.write('A', [-2.2, -6.4], { size: 0.4, press: 0.7, ...ghost });
+  hand.write('B', [1.2, -9.1], { size: 0.4, press: 0.7, ...ghost });
+  hand.write('2 x + 6 = 14', [2.6, -5.2], { size: 0.52, press: 0.75, ...ghost });
+  hand.write('x = 4', [3.4, -6.4], { size: 0.52, press: 0.85, trace: 'pale' });
+  hand.stroke([[3.0, -10.6], [3.0, -8.0]], { press: 0.6, ...ghost });
+  hand.stroke([[2.8, -10.4], [6.6, -10.4]], { press: 0.6, ...ghost });
+  hand.stroke([[3.0, -10.3], [3.9, -9.9], [4.9, -9.1], [6.2, -8.2]], { press: 0.7, ...ghost });
+  hand.write('90', [8.0, -5.6], { size: 0.8, press: 0.5, ...ghost });
+  hand.write('p. 52', [8.4, -8.4], { size: 0.5, press: 0.7, ...ghost });
+  hand.write('16 + 25', [7.6, -10.2], { size: 0.6, press: 0.55, ...ghost });
+  hand.write('4 x 4 = 16', [-9.6, -11.2], { size: 0.56, press: 0.5, ...ghost });
+  hand.write('c a b', [-1.2, -11.4], { size: 0.6, press: 0.45, ...ghost });
+}
+
 export function lessonInk() {
   const canvas = document.createElement('canvas');
-  canvas.width = layout.boardWidth * detail; canvas.height = layout.boardHeight * detail;
+  canvas.width = layout.boardWidth * detail; canvas.height = layout.loop * detail;
   const ink = canvas.getContext('2d');
   if (!ink) throw new Error('Chalk needs Canvas 2D.');
   ink.fillRect(0, 0, canvas.width, canvas.height);
   ink.setTransform(detail, 0, 0, -detail, -layout.boardLeft * detail, layout.boardTop * detail);
   ink.globalCompositeOperation = 'lighten'; ink.lineCap = 'round';
   const hand = new Hand(ink);
-  writeDates(hand); writeSums(hand); writeOldMiddle(hand); writeGeometry(hand); writeShadedEnd(hand);
+  writeDates(hand); writeSums(hand); writeOldMiddle(hand); writeGeometry(hand); writeShadedEnd(hand); writeFarSide(hand);
   return canvas;
 }
 
@@ -194,7 +217,7 @@ function arcs([px, py]: Pair, radius: number, from: number, to: number, bite: nu
   const steps = Math.max(4, Math.floor(radius * Math.abs(to - from) / 0.6)), pieces: Pair[][] = [[]];
   for (let step = 0; step <= steps; step++) {
     const angle = from + (to - from) * step / steps, x = px + Math.sin(angle) * radius, y = py + Math.cos(angle) * radius;
-    if (y > layout.boardTop || y < layout.ledgeTop || Math.abs(x) > 11.2) pieces.push([]);
+    if (y > layout.boardTop + 0.6 || y < layout.ledgeTop - 0.6 || Math.abs(x) > 11.2) pieces.push([]);
     else pieces[pieces.length - 1].push([x, y]);
   }
   return pieces.filter(path => path.length > 1).map(path => {
@@ -205,10 +228,10 @@ function arcs([px, py]: Pair, radius: number, from: number, to: number, bite: nu
 
 export function lessonSweeps(): Sweep[] {
   const random = new Chance(88);
-  return stations.flatMap(([x, strength], index) => [0, 1, 2, 3].flatMap(row => {
+  return [0, 7.95, 13.2].flatMap(down => stations.flatMap(([x, strength], index) => [0, 1, 2, 3].flatMap(row => {
     const radius = 2.1 + 1.75 * row + random.range(-0.3, 0.3);
     const pivot: Pair = [x + random.range(-0.4, 0.4), -4.1 + random.range(-0.3, 0.3)];
     const open = 0.62 + random.range(-0.16, 0.12), lean = random.range(-0.18, 0.18), side = (index + row) % 2 ? 1 : -1;
-    return arcs(pivot, radius, side * open + lean, -side * open + lean, strength * random.range(0.6, 1.3) * 1.5);
-  }));
+    return arcs(pivot, radius, side * open + lean, -side * open + lean, strength * random.range(0.6, 1.3) * 1.5).map(sweep => ({ ...sweep, path: sweep.path.map(([px, py]): Pair => [px, py - down]) }));
+  })));
 }

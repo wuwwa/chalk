@@ -5,7 +5,7 @@ import { printBrush, slate, type Region } from './slates';
 import { lessonInk, lessonSweeps } from './lesson';
 import { Trace, type Dab } from './trace';
 
-const scratchSide = 1024, longestWipe = 1.2, smearReach = 0.62, finest = 240, tileSide = 256, look = 3;
+const scratchSide = 1024, longestWipe = 1.2, smearReach = 0.62, finest = { roomy: 200, small: 180 }, tileSide = 256, look = 4;
 const names = Object.keys(boardPasses) as BoardPass[];
 
 interface Patch { x: number; y: number; width: number; height: number }
@@ -16,6 +16,7 @@ export class ChalkBoard {
   readonly live: Sheet;
   readonly ground: Sheet;
   readonly touched = new Set<number>();
+  roll = 0;
   trace = new Trace();
   private traceBefore = this.trace;
   private readonly before: Sheet;
@@ -26,16 +27,18 @@ export class ChalkBoard {
   private readonly ink: WebGLTexture;
   private readonly printing: Program;
   private readonly paper: Sheet;
-  private remembered: Patch | null = null;
+  private remembered: { patch: Patch; at: number }[] = [];
   private opening: (() => void)[] = [];
 
   constructor(private readonly gl: WebGL2RenderingContext, isRoomy: boolean) {
     const canBlend = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
     const deep = isRoomy && canBlend ? gl.RGBA16F : gl.RGBA8;
-    this.density = Math.min(finest, Math.floor(gl.getParameter(gl.MAX_TEXTURE_SIZE) / layout.boardWidth));
-    const width = Math.floor(layout.boardWidth * this.density), height = Math.floor(layout.boardHeight * this.density);
+    this.density = Math.min(isRoomy ? finest.roomy : finest.small, Math.floor(gl.getParameter(gl.MAX_TEXTURE_SIZE) / Math.max(layout.boardWidth, layout.loop)));
+    const width = Math.floor(layout.boardWidth * this.density), height = layout.loop * this.density;
     this.live = makeSheet(gl, deep, width, height);
-    this.ground = makeSheet(gl, gl.RGBA8, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    this.ground = makeSheet(gl, gl.RGBA8, width, height / 2);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.live.frame);
     this.grainOfTile = deep === gl.RGBA8 ? gl.UNSIGNED_BYTE : gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.HALF_FLOAT ? gl.HALF_FLOAT : gl.FLOAT;
     this.before = makeSheet(gl, deep, scratchSide, scratchSide);
@@ -57,35 +60,47 @@ export class ChalkBoard {
   }
 
   layOut() {
-    this.trace = new Trace(); this.remembered = null;
-    const whole = this.patch([-100, -100], [100, 100])!, tiles = this.tiles(whole), colour: Four = [...chalks[0].colour, 1];
+    this.trace = new Trace(); this.remembered = [];
+    const { width, height } = this.live, tiles = this.tiles({ x: 0, y: 0, width, height }), soil = this.tiles({ x: 0, y: 0, width, height: this.ground.height }), colour: Four = [...chalks[0].colour, 1];
     this.opening = [
-      ...tiles.map(tile => () => this.run('prepareGround', {}, tile, { target: this.ground, keepsOld: false })),
+      ...soil.map(tile => () => this.run('prepareGround', {}, tile, { target: this.ground, keepsOld: false })),
       () => this.loadInk(),
       ...tiles.map(tile => () => this.run('layLesson', { colour }, tile, { keepsOld: false })),
       ...lessonSweeps().map(sweep => () => {
-        for (let index = 1; index < sweep.path.length; index++) this.wipe(sweep.path[index - 1], sweep.path[index], sweep.facing, sweep.halves, sweep.bite);
+        for (let index = 1; index < sweep.path.length; index++) this.wipeLoop(sweep.path[index - 1], sweep.path[index], sweep.facing, sweep.halves, sweep.bite);
       }),
     ];
   }
 
-  remember([x, y]: Pair) {
+  remember(place: Pair) {
+    const [x, y] = this.onLoop(place);
     this.trace.lifted();
     this.traceBefore = this.trace.copy();
-    this.remembered = this.patch([x - 2.1, y - 2.1], [x + 2.1, y + 2.1]);
-    if (this.remembered) this.copy(this.live, this.memory, this.remembered, true);
+    let at = 0;
+    this.remembered = this.patches([x - 2.1, y - 2.1], [x + 2.1, y + 2.1]).map(({ patch }) => {
+      const kept = { patch, at };
+      this.copy(this.live, this.memory, patch, [patch.x, patch.y], [0, at]);
+      at += patch.height;
+      return kept;
+    });
   }
 
   takeBack() {
-    if (!this.remembered) return;
-    this.copy(this.memory, this.live, this.remembered, false);
-    this.touch(this.remembered);
-    this.trace = this.traceBefore; this.remembered = null;
+    if (!this.remembered.length) return;
+    for (const { patch, at } of this.remembered) {
+      this.copy(this.memory, this.live, patch, [0, at], [patch.x, patch.y]);
+      this.touch(patch);
+    }
+    this.trace = this.traceBefore; this.remembered = [];
   }
 
   lifted() { this.trace.lifted(); }
 
-  draw(dabs: readonly Dab[], make: ChalkMake) {
+  coatAt(place: Pair) { return this.trace.ground(this.onLoop(place)); }
+  private onLoop([x, y]: Pair): Pair { return [x, y + this.roll]; }
+
+  draw(marks: readonly Dab[], make: ChalkMake) {
+    const dabs = marks.map(dab => ({ ...dab, start: this.onLoop(dab.start), end: this.onLoop(dab.end) }));
     this.trace.laid(dabs);
     for (let first = 0; first < dabs.length; first += dabLimit) {
       const part = dabs.slice(first, first + dabLimit), low: Pair = [Infinity, Infinity], high: Pair = [-Infinity, -Infinity];
@@ -94,22 +109,24 @@ export class ChalkBoard {
         low[axis] = Math.min(low[axis], dab.start[axis] - reach, dab.end[axis] - reach);
         high[axis] = Math.max(high[axis], dab.start[axis] + reach, dab.end[axis] + reach);
       }
-      const patch = this.patch(low, high);
-      if (!patch) continue;
       const far = part.reduce((sum, dab) => sum + gap(dab.start, dab.end), 0);
-      this.run('drawChalk', {
+      this.paint('drawChalk', low, high, {
         colour: [...make.colour, 1], motion: [make.silk, 0, 0, 0],
         tool: [part.length, Math.min(0.6, far / layout.chalkRadius * 0.35), 0, 0],
-      }, patch, { dabs: part });
+      }, part);
     }
   }
 
-  strike([x, y]: Pair, power: number, colour: Place, seed: number) {
-    const reach = 0.5 + 0.95 * power, patch = this.patch([x - reach, y - reach], [x + reach, y + reach]);
-    if (patch) this.run('strikeChalk', { corner: seed, colour: [...colour, 1], tool: [x, y, reach, power] }, patch);
+  strike(place: Pair, power: number, colour: Place, seed: number) {
+    const reach = 0.5 + 0.95 * power, [x, y] = this.onLoop(place);
+    this.paint('strikeChalk', [x - reach, y - reach], [x + reach, y + reach], { corner: seed, colour: [...colour, 1], tool: [x, y, reach, power] });
   }
 
-  wipe(start: Pair, end: Pair, facing: number, halves: Pair, bite: number, load = 0) {
+  wipe(start: Pair, end: Pair, facing: number, halves: Pair, bite: number, load: number) {
+    this.wipeLoop(this.onLoop(start), this.onLoop(end), facing, halves, bite, load);
+  }
+
+  private wipeLoop(start: Pair, end: Pair, facing: number, halves: Pair, bite: number, load = 0) {
     const far = gap(start, end), pieces = Math.ceil(far / longestWipe);
     if (!pieces) return;
     const at = (piece: number): Pair => [start[0] + (end[0] - start[0]) * piece / pieces, start[1] + (end[1] - start[1]) * piece / pieces];
@@ -118,17 +135,16 @@ export class ChalkBoard {
 
   private wipePiece(start: Pair, end: Pair, facing: number, halves: Pair, bite: number, load: number) {
     const reach = Math.hypot(...halves) + smearReach;
-    const patch = this.patch([Math.min(start[0], end[0]) - reach, Math.min(start[1], end[1]) - reach], [Math.max(start[0], end[0]) + reach, Math.max(start[1], end[1]) + reach]);
-    if (!patch) return;
+    const low: Pair = [Math.min(start[0], end[0]) - reach, Math.min(start[1], end[1]) - reach], high: Pair = [Math.max(start[0], end[0]) + reach, Math.max(start[1], end[1]) + reach];
     this.trace.wiped(start, end, facing, halves);
-    this.run('wipeChalk', {
+    this.paint('wipeChalk', low, high, {
       corner: bite, colour: [1, 1, 1, load], tool: [...start, Math.cos(facing), Math.sin(facing)], motion: [end[0] - start[0], end[1] - start[1], ...halves],
-    }, patch);
+    });
   }
 
-  printFelt([x, y]: Pair, facing: number, amount: number) {
-    const patch = this.patch([x - 0.75, y - 0.75], [x + 0.75, y + 0.75]);
-    if (patch) this.run('printFelt', { corner: amount, colour: [...chalks[0].colour, 1], tool: [x, y, Math.cos(facing), Math.sin(facing)], motion: [0, 0, ...layout.eraserHalf] }, patch);
+  printFelt(place: Pair, facing: number, amount: number) {
+    const [x, y] = this.onLoop(place);
+    this.paint('printFelt', [x - 0.75, y - 0.75], [x + 0.75, y + 0.75], { corner: amount, colour: [...chalks[0].colour, 1], tool: [x, y, Math.cos(facing), Math.sin(facing)], motion: [0, 0, ...layout.eraserHalf] });
   }
 
   print({ low, high }: Region): Uint8Array<ArrayBuffer> {
@@ -190,11 +206,18 @@ export class ChalkBoard {
     for (const name of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, name, gl.CLAMP_TO_EDGE);
   }
 
-  private patch(low: Pair, high: Pair): Patch | null {
-    const { density, live } = this, { boardLeft, boardTop } = layout;
-    const x = Math.max(0, Math.floor((low[0] - boardLeft) * density)), y = Math.max(0, Math.floor((boardTop - high[1]) * density));
-    const width = Math.min(live.width, Math.floor((high[0] - boardLeft) * density) + 1) - x, height = Math.min(live.height, Math.floor((boardTop - low[1]) * density) + 1) - y;
-    return width > 0 && height > 0 ? { x, y, width, height } : null;
+  private patches(low: Pair, high: Pair): { patch: Patch; top: number }[] {
+    const { density, live } = this, { boardLeft, boardTop, loop } = layout;
+    const x = Math.max(0, Math.floor((low[0] - boardLeft) * density)), width = Math.min(live.width, Math.floor((high[0] - boardLeft) * density) + 1) - x;
+    const first = Math.floor((boardTop - high[1]) / loop), last = Math.floor((boardTop - low[1]) / loop);
+    return Array.from({ length: last - first + 1 }, (_, turn) => {
+      const top = boardTop - (first + turn) * loop, y = Math.max(0, Math.floor((top - high[1]) * density));
+      return { patch: { x, y, width, height: Math.min(live.height, Math.floor((top - low[1]) * density) + 1) - y }, top };
+    }).filter(({ patch }) => patch.width > 0 && patch.height > 0);
+  }
+
+  private paint(name: BoardPass, low: Pair, high: Pair, job: Job, dabs: readonly Dab[] = []) {
+    for (const { patch, top } of this.patches(low, high)) this.run(name, job, patch, { top, dabs });
   }
 
   private tiles(patch: Patch): Patch[] {
@@ -204,28 +227,28 @@ export class ChalkBoard {
     })));
   }
 
-  private copy(from: Sheet, to: Sheet, { x, y, width, height }: Patch, isFromBoard: boolean) {
-    const { gl } = this, [sx, sy, tx, ty] = isFromBoard ? [x, y, 0, 0] : [0, 0, x, y];
+  private copy(from: Sheet, to: Sheet, { width, height }: Patch, [sx, sy]: Pair, [tx, ty]: Pair) {
+    const { gl } = this;
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.frame);
     gl.blitFramebuffer(sx, sy, sx + width, sy + height, tx, ty, tx + width, ty + height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   }
 
-  private run(name: BoardPass, job: Job, patch: Patch, { target = this.live, keepsOld = true, dabs = [] as readonly Dab[] } = {}) {
+  private run(name: BoardPass, job: Job, patch: Patch, { target = this.live, keepsOld = true, top = layout.boardTop, dabs = [] as readonly Dab[] } = {}) {
     if (Math.max(patch.width, patch.height) > scratchSide) {
-      for (const tile of this.tiles(patch)) this.run(name, job, tile, { target, keepsOld, dabs });
+      for (const tile of this.tiles(patch)) this.run(name, job, tile, { target, keepsOld, top, dabs });
       return;
     }
     const { gl } = this;
-    if (keepsOld) this.copy(this.live, this.before, patch, true);
+    if (keepsOld) this.copy(this.live, this.before, patch, [patch.x, patch.y], [0, 0]);
     if (target === this.live) this.touch(patch);
     const program = this.passes[name].use();
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
     gl.viewport(0, 0, target.width, target.height);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(patch.x, patch.y, patch.width, patch.height);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    program.four('jobCorner', [patch.x, patch.y, 0, job.corner ?? 0]).four('jobBoard', [layout.boardLeft, layout.boardTop, this.density, 0])
-      .four('jobColour', job.colour ?? none).four('jobTool', job.tool ?? none).four('jobMotion', job.motion ?? none).four('jobSpan', [patch.width, patch.height, 0, 0]);
+    program.four('jobCorner', [patch.x, patch.y, 0, job.corner ?? 0]).four('jobBoard', [layout.boardLeft, top, this.density, 0])
+      .four('jobColour', job.colour ?? none).four('jobTool', job.tool ?? none).four('jobMotion', job.motion ?? none).four('jobSpan', [patch.width, patch.height, this.live.width, this.live.height]);
     if (target !== this.ground) program.sheet('ground', 0, this.ground.texture);
     if (keepsOld) program.sheet('before', 1, this.before.texture);
     if (name === 'layLesson') program.sheet('ink', 2, this.ink);

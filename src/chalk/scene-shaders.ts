@@ -1,11 +1,11 @@
-import { chalks } from './layout';
-import { brush } from './gl';
+import { chalks, layout } from './layout';
+import { brush, glsl } from './gl';
 
 const scene = `
 uniform vec4 day, feltPlace, feltHalves;
 uniform vec4 stickEnds[${2 * chalks.length}];
 uniform vec3 eyePlace;
-uniform float silk, felt, load;
+uniform float silk, felt, load, roll;
 uniform sampler2D live, ground, planks, shadows;
 in vec3 worldPlace, worldNormal, viewPlace;
 in vec2 skinPlace;
@@ -94,20 +94,22 @@ vec2 lens = ck_lens(viewPlace, day.w);
 `;
 
 const board = `float light = ck_sun(p, time) * ck_casters(p);
-vec2 size = vec2(22.0, 8.0);
-vec2 uv = vec2(p.x + 11.0, 5.0 - p.y) / size;
+float over = clamp((p.y - ${glsl(layout.boardTop - layout.roller)}) / ${glsl(layout.roller)}, 0.0, 1.0), lean = asin(over);
+float along = p.y + roll + ${glsl(layout.roller)} * (lean - over);
+vec2 size = vec2(22.0, ${glsl(layout.loop)}), half1 = vec2(1.0, 2.0);
+vec2 uv = vec2(p.x + 11.0, 5.0 - along) / size;
 float wide = max(fwidth(p.x), fwidth(p.y));
 vec2 spread = max(wide - 0.0025, 0.0) / size;
 vec2 one = spread * vec2(0.375, 0.125), two = spread * vec2(-0.125, 0.375);
-vec4 dirt = (texture(ground, uv + one) + texture(ground, uv - one) + texture(ground, uv + two)) / 3.0;
+vec4 dirt = (texture(ground, half1 * (uv + one)) + texture(ground, half1 * (uv - one)) + texture(ground, half1 * (uv + two))) / 3.0;
 vec4 chalk = (texture(live, uv + one) + texture(live, uv - one) + texture(live, uv + two) + texture(live, uv - two)) * 0.25;
 vec2 toward = vec2(ck_toSun.x, -ck_toSun.y) / size;
 float step1 = max(0.0055, wide * 0.8);
 float ahead = texture(live, uv + toward * step1).a, behind = texture(live, uv - toward * step1).a;
-float bump = texture(ground, uv - toward * step1).r - texture(ground, uv + toward * step1).r;
+float bump = texture(ground, half1 * (uv - toward * step1)).r - texture(ground, half1 * (uv + toward * step1)).r;
 float near = smoothstep(0.0046, 0.0014, wide);
 float fine = 0.5;
-if (near > 0.0) fine = mix(0.5, ck_noise(p.xy * 330.0) * 0.6 + ck_noise(p.xy * 170.0 + 9.0) * 0.4, near);
+if (near > 0.0) fine = mix(0.5, ck_noise(vec2(p.x, along) * 330.0) * 0.6 + ck_noise(vec2(p.x, along) * 170.0 + 9.0) * 0.4, near);
 vec3 slate = vec3(0.0615, 0.0650, 0.0430) * (0.78 + 0.34 * dirt.g) * (0.95 + 0.10 * dirt.r) * (0.88 + 0.24 * fine);
 float film = smoothstep(0.30, 0.74, dirt.b);
 float greyest = smoothstep(-5.5, -9.5, p.x) * 0.030 + 0.016 * smoothstep(3.2, 0.5, abs(p.x));
@@ -116,9 +118,15 @@ vec3 slateLit = slate * (ck_shade * 0.92 + ck_sunlight * light * (1.0 + 0.06 * b
 float cover = saturate(chalk.a);
 cover = saturate(cover + (fine - 0.5) * 3.2 * cover * (1.0 - cover));
 vec3 powder = chalk.rgb / max(chalk.a, 0.0001) * (0.90 + 0.20 * fine);
-float lean = behind - ahead;
-vec3 powderLit = powder * (ck_shade * 1.45 + ck_sunlight * light * clamp(0.80 + 0.55 * lean, 0.42, 1.15));
+float tilt = behind - ahead;
+vec3 powderLit = powder * (ck_shade * 1.45 + ck_sunlight * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
 vec3 lit = mix(slateLit, powderLit, cover);
+float joint = abs(along - 5.0 - 9.0 * round((along - 5.0) / 9.0));
+float fold = smoothstep(0.075 + wide, 0.065, joint), stitch = smoothstep(0.012 + wide, 0.004, abs(joint - 0.062));
+vec3 band = vec3(0.030, 0.029, 0.024) * (0.8 + 0.5 * fine) * (ck_shade * 1.3 + ck_sunlight * light);
+lit = mix(lit, band, 0.88 * fold);
+lit = mix(lit, band * 0.35, 0.7 * stitch);
+lit *= (1.0 - 0.72 * over * over) * mix(1.0, 0.62 + 0.38 * cos(lean), over);
 float side = max(abs(p.x) - 11.0, p.y - 5.0);
 if (side > 0.0) {
     vec2 with = abs(p.x) > 11.0 ? p.xy : p.yx;

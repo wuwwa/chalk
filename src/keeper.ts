@@ -1,11 +1,12 @@
 import type { ChalkBoard } from './chalk/board';
+import type { ChalkView } from './chalk/view';
 import type { Stroke, StrokeLog } from './chalk/strokes';
 import { pack, squeeze, unpack, unsqueeze } from './letter';
 import { change, readAll } from './storage';
 
 const quietFor = 0.7;
 interface Pixels { tiles: [tile: number, bytes: Uint8Array][]; trace: Uint8Array }
-export interface Kept { strokes: Stroke[]; note: string | null; pixels: Pixels | null }
+export interface Kept { strokes: Stroke[]; note: string | null; roll: number; pixels: Pixels | null }
 
 export class Keeper {
   note: string | null = null;
@@ -14,16 +15,16 @@ export class Keeper {
   private isSaving = false;
   private startsOver = false;
 
-  constructor(private readonly board: ChalkBoard, private readonly log: StrokeLog) {}
+  constructor(private readonly board: ChalkBoard, private readonly log: StrokeLog, private readonly view: ChalkView) {}
 
   async load(): Promise<Kept | null> {
     try {
       const found = await readAll('board');
       if (!found.has('strokes')) return null;
-      const strokes = unpack(found.get('strokes')), note = found.get('note') ?? null;
-      if (found.get('shape') !== this.board.shape) return { strokes, note, pixels: null };
+      const strokes = unpack(found.get('strokes')), note = found.get('note') ?? null, roll = Number(found.get('roll')) || 0;
+      if (found.get('shape') !== this.board.shape) return { strokes, note, roll, pixels: null };
       const tiles = await Promise.all([...found].filter(([key]) => typeof key === 'number').map(async ([key, bytes]): Promise<[number, Uint8Array]> => [key as number, await unsqueeze(bytes, Infinity, 'gzip')]));
-      return { strokes, note, pixels: { tiles, trace: found.get('trace') } };
+      return { strokes, note, roll, pixels: { tiles, trace: found.get('trace') } };
     } catch { return null; }
   }
 
@@ -55,7 +56,7 @@ export class Keeper {
       await change('board', store => {
         if (startsOver) store.clear();
         for (const [tile, bytes] of tiles) store.put(bytes, tile);
-        store.put(board.shape, 'shape'); store.put(trace, 'trace'); store.put(strokes, 'strokes'); store.put(note, 'note');
+        store.put(board.shape, 'shape'); store.put(trace, 'trace'); store.put(strokes, 'strokes'); store.put(note, 'note'); store.put(this.view.roll, 'roll');
       });
     } catch (error) {
       touched.forEach(tile => board.touched.add(tile));

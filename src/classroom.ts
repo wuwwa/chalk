@@ -1,14 +1,14 @@
 import { ChalkBoard } from './chalk/board';
 import { Chalk } from './chalk/chalk';
 import { bindChalkInput } from './chalk/input';
-import { regionOf } from './chalk/slates';
+import { inRoom, regionOf } from './chalk/slates';
 import { ChalkStage } from './chalk/stage';
 import type { Stroke } from './chalk/strokes';
 import { ChalkVoice } from './chalk/voice';
 import { browserHaptics } from './haptics';
 import { Keeper, type Kept } from './keeper';
 import { Notes, type Note } from './notes';
-import { boundsOf, Reading, sweepOf } from './reading';
+import { boundsOf, Reading, sweepsOver } from './reading';
 import type { Speaker } from './speaker';
 
 const slowest = 1 / 30, step = 1 / 60, sharpest = 2, plainRatio = 1, pixelBudget = 3_200_000;
@@ -35,7 +35,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
   const board = new ChalkBoard(gl, isRoomy), stage = new ChalkStage(gl, board, isRoomy), haptic = browserHaptics();
   const chalk = new Chalk(board, stage, new ChalkVoice(speaker, (event, strength) => { if (!speaker.isMuffled) haptic?.(event, strength); }));
   const input = bindChalkInput(canvas, cursor, chalk, isActive => { if (isActive) { stopReturning(); onDraw(); } });
-  const keeper = isOwn ? new Keeper(board, chalk.log) : null, notes = new Notes();
+  const keeper = isOwn ? new Keeper(board, chalk.log, chalk.view) : null, notes = new Notes();
   const parallel = gl.getExtension('KHR_parallel_shader_compile'), programs = [...board.programs, ...stage.everyProgram];
   let found: { board: Kept | null; notes: Note[] } | null = null, reading: Reading | null = null;
   let isReady = false, isStopped = false, isMoving = false, last = 0, slowFrames = 0, ceiling = sharpest, returning = 0;
@@ -52,7 +52,8 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
 
   function hang(note: Note) { stage.showPrint(note.slot, note.print); stage.slates.hang(note.slot); }
 
-  function bringBack({ strokes, note, pixels }: Kept, keeper: Keeper) {
+  function bringBack({ strokes, note, roll, pixels }: Kept, keeper: Keeper) {
+    chalk.view.roll = roll;
     const kept = notes.get(note);
     keeper.note = kept?.id ?? null;
     if (kept) stage.slates.takeAway(kept.slot);
@@ -108,7 +109,7 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
     stage.showPrint(slot, note.print);
     if (keeper) keeper.note = null;
     clearBoard();
-    stage.slates.rise(slot, region);
+    stage.slates.rise(slot, inRoom(region, chalk.view.roll));
     return 'kept';
   }
 
@@ -123,12 +124,12 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       stopReturning();
       input.setEnabled(false);
       const [low, high] = boundsOf(note.strokes);
-      stage.slates.fall(slot, regionOf([low, high]));
-      while (stage.slates.isFlying(slot) && !isStopped) await new Promise(requestAnimationFrame);
+      chalk.view.show(low, high, 12);
+      stage.slates.fall(slot, inRoom(regionOf([low, high]), chalk.view.goalRoll));
+      while ((stage.slates.isFlying(slot) || chalk.view.isTurning) && !isStopped) await new Promise(requestAnimationFrame);
       keeper.note = note.id;
       await lay(note.strokes);
       stage.slates.melt(slot);
-      chalk.view.show(low, high, 12);
     } finally { isMoving = false; input.setEnabled(true); }
   }
 
@@ -193,7 +194,9 @@ export function openClassroom({ canvas, cursor, speaker, isOwn, onOpen, onDraw, 
       input.clear(); stopReturning();
       const strokes = [...chalk.log.strokes], note = notes.get(keeper?.note ?? null);
       chalk.firmness = 1.7;
-      await new Promise<void>(done => { reading = new Reading(chalk, [sweepOf(chalk.view, strokes)], false, () => { reading = null; done(); }); });
+      const { seen, hidden } = sweepsOver(chalk.view, strokes);
+      await new Promise<void>(done => { reading = new Reading(chalk, [seen], false, () => { reading = null; done(); }); });
+      await lay(hidden);
       chalk.firmness = 1;
       chalk.log.clear();
       if (keeper) keeper.note = null;

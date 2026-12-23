@@ -1,7 +1,7 @@
 import { chalks, clamp, layout, type Pair } from './chalk/layout';
 import { thinned, type Stroke, type Touch } from './chalk/strokes';
 
-const version = 1, fineness = 100, ticks = 60, pressSteps = 63, longestPause = 3;
+const version = 1, fineness = 100, ticks = 60, pressSteps = 63, longestPause = 3, farthestTurn = 1000;
 const longestLink = 24_000, mostBytes = 400_000, coarser = [0, 0.02, 0.035, 0.05];
 const mark = '#w=';
 
@@ -61,7 +61,7 @@ export function unpack(bytes: Uint8Array): Stroke[] {
     strokes.push({ tool, pause, touches: across.map((x, index): Touch => ({
       place: [
         clamp(x / fineness, layout.boardLeft, layout.boardLeft + layout.boardWidth),
-        clamp(up[index] / fineness, layout.ledgeTop, layout.boardTop),
+        clamp(up[index] / fineness, -farthestTurn, farthestTurn),
       ],
       press: clamp(presses[index] / pressSteps, 0, 1), after: Math.min(longestPause, afters[index] / ticks),
     })) });

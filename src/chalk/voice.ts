@@ -3,7 +3,7 @@ import { clamp, gap, smooth, toward, type Pair } from './layout';
 import { awayFromHand, lean, straightened } from './line';
 import { quiet, type Moment, type Rub } from './sound-messages';
 import type { Speaker } from '../speaker';
-import type { Dab, Ground, Trace } from './trace';
+import type { Dab, Ground } from './trace';
 
 const callEvery = 0.25, edgeGap = 0.065, crossingEvery = 0.3, usualLength = 0.72, dotLength = 0.2, cornerEvery = 0.12, restBefore = 0.10;
 const varied = (value: number, by: number) => value * (1 - by + 2 * by * Math.random());
@@ -94,7 +94,7 @@ export class ChalkVoice {
     this.advance(distance);
   }
 
-  drew(dabs: readonly Dab[], trace: Trace, side: number, press: number, silk: number) {
+  drew(dabs: readonly Dab[], groundAt: (place: Pair) => Ground, side: number, press: number, silk: number) {
     Object.assign(this.next, { side, felt: 0, press, silk });
     let whole = 0;
     for (const { start, end } of dabs) {
@@ -102,7 +102,7 @@ export class ChalkVoice {
       if (far <= 0) continue;
       whole += far;
       this.follow([(end[0] - start[0]) / far, (end[1] - start[1]) / far], far);
-      this.cross(trace.ground(end), far);
+      this.cross(groundAt(end), far);
       [this.next.across, this.next.up] = end;
     }
     this.advance(whole);

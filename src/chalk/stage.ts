@@ -3,7 +3,7 @@ import { grainLimit, moteCount, puffLimit, type ChalkDust } from './dust';
 import type { ChalkEraser } from './eraser';
 import { brush, dropSheet, makeSheet, Program, wholeSheet, type Sheet } from './gl';
 import { Lamp } from './lamps';
-import { chalks, layout, type Pair, type Place } from './layout';
+import { chalks, layout, wrapped, type Pair, type Place } from './layout';
 import { furniture, lamp, lampShape } from './room-props';
 import { roomBakes, roomBrushes } from './room-shaders';
 import { sceneBrushes } from './scene-shaders';
@@ -306,7 +306,7 @@ export class ChalkStage {
     this.drawEraser(wipes, meshes.felt, centre, turn, 0.11, 1);
     this.drawEraser(wipes, meshes.block, centre, turn, 0.30, 0);
     this.draw(this.light(ledge, scene), meshes.ledge, { origin: [0, ledgeTop - ledgeHeight / 2, ledgeDepth / 2] });
-    this.draw(this.light(board, scene).sheet('live', 0, this.board.live.texture).sheet('ground', 1, this.board.ground.texture), meshes.panel);
+    this.draw(this.light(board, scene).sheet('live', 0, this.board.live.texture).sheet('ground', 1, this.board.ground.texture).one('roll', wrapped(scene.view.roll, layout.loop)), meshes.panel);
   }
 
   private drawEraser(program: Program, mesh: Mesh, centre: Place, turn: Turn, out: number, felt: number) {

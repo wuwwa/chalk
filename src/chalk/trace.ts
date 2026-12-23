@@ -1,11 +1,11 @@
-import { clamp, gap, layout, type Pair } from './layout';
+import { clamp, gap, layout, wrapped, type Pair } from './layout';
 
 export interface Dab { start: Pair; end: Pair; press: number; run: number; width: number; crush: number }
 export interface Ground { coat: number; film: number }
 
 const cell = 0.08, behindTip = 0.28;
-const columns = Math.ceil(layout.boardWidth / cell), rows = Math.ceil(layout.boardHeight / cell);
-const left = layout.boardLeft, bottom = layout.boardTop - layout.boardHeight;
+const columns = Math.ceil(layout.boardWidth / cell), rows = Math.round(layout.loop / cell);
+const left = layout.boardLeft, bottom = layout.boardTop - layout.loop;
 const bare: Ground = { coat: 0, film: 0 };
 
 export function fromLeg([x, y]: Pair, start: Pair, end: Pair): Pair {
@@ -35,8 +35,8 @@ export class Trace {
   }
 
   ground([x, y]: Pair): Ground {
-    const column = Math.floor((x - left) / cell), row = Math.floor((y - bottom) / cell);
-    if (column < 0 || row < 0 || column >= columns || row >= rows) return bare;
+    const column = Math.floor((x - left) / cell), row = wrapped(Math.floor((y - bottom) / cell), rows);
+    if (column < 0 || column >= columns) return bare;
     const index = row * columns + column;
     return { coat: this.coat[index], film: this.film[index] };
   }
@@ -71,9 +71,9 @@ export class Trace {
   private visit(start: Pair, end: Pair, reach: number, change: (place: Pair, index: number) => void) {
     const spot = (value: number, origin: number) => Math.floor((value - origin) / cell);
     const first = Math.max(0, spot(Math.min(start[0], end[0]) - reach, left)), last = Math.min(columns - 1, spot(Math.max(start[0], end[0]) + reach, left));
-    const low = Math.max(0, spot(Math.min(start[1], end[1]) - reach, bottom)), high = Math.min(rows - 1, spot(Math.max(start[1], end[1]) + reach, bottom));
+    const low = spot(Math.min(start[1], end[1]) - reach, bottom), high = spot(Math.max(start[1], end[1]) + reach, bottom);
     for (let row = low; row <= high; row++) for (let column = first; column <= last; column++) {
-      change([left + (column + 0.5) * cell, bottom + (row + 0.5) * cell], row * columns + column);
+      change([left + (column + 0.5) * cell, bottom + (row + 0.5) * cell], wrapped(row, rows) * columns + column);
     }
   }
 }

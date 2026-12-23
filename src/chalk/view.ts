@@ -1,21 +1,27 @@
-import { clamp, gap, layout, smooth, toward, type Pair, type Place } from './layout';
+import { clamp, gap, layout, nearestTurn, smooth, toward, type Pair, type Place } from './layout';
 import { add, cross, minus, times, unit } from './vectors';
 
-const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, widest = layout.boardWidth + 2.4;
+const nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, widest = layout.boardWidth + 2.4, coasting = 3.2;
 
 export class ChalkView {
   centre: Pair = [0, 0];
+  roll = 0;
   height = layout.viewHeight;
   aspect = 0.46;
   isCalm = false;
   private speed: Pair = [0, 0];
   private zoomSpeed = 0;
-  private grip: { place: Pair; spread: number; height: number } | null = null;
+  private rollSpeed = 0;
+  private grip: { place: Pair; spread: number; height: number; middle: Pair } | null = null;
   private fingers: Pair[] = [];
-  private aim: { centre: Pair; height: number } | null = null;
+  private aim: { across: number; height: number; roll: number } | null = null;
   private glideTo: number | null = null;
   private glideWait = 0;
   private dwell = 0;
+
+  get goalRoll() { return this.aim?.roll ?? this.roll; }
+  get isTurning() { return !!this.aim; }
+  get isRolling() { return Math.abs(this.rollSpeed) > 0.05; }
 
   get scale() { return this.height / layout.viewHeight; }
   get slope() { return nearSlope + (farSlope - nearSlope) * smooth(9, 46, this.height); }
@@ -38,8 +44,8 @@ export class ChalkView {
 
   hold(glasses: Pair[]) {
     this.fingers = glasses; this.glideTo = null; this.aim = null;
-    this.grip = glasses.length ? { place: this.spot(this.middle), spread: this.spread, height: this.height } : null;
-    if (this.grip) { this.speed = [0, 0]; this.zoomSpeed = 0; }
+    this.grip = glasses.length ? { place: this.spot(this.middle), spread: this.spread, height: this.height, middle: this.middle } : null;
+    if (this.grip) { this.speed = [0, 0]; this.zoomSpeed = 0; this.rollSpeed = 0; }
   }
   drag(glasses: Pair[]) { this.fingers = glasses; }
   private get middle(): Pair {
@@ -47,19 +53,24 @@ export class ChalkView {
     return [sum[0] / count, sum[1] / count];
   }
   private get spread() { return this.fingers.length > 1 ? Math.max(0.12, gap(this.fingers[0], this.fingers[1])) : 1; }
-  stopGlide() { this.aim = null; this.glideTo = null; this.speed = [0, 0]; this.zoomSpeed = 0; }
+  stopGlide() { this.aim = null; this.glideTo = null; this.speed = [0, 0]; this.zoomSpeed = 0; this.rollSpeed = 0; }
 
   zoomAt(glass: Pair, by: number) {
     this.aim = null; this.glideTo = null; this.zoomSpeed = 0;
-    const place = this.spot(glass);
+    const place = this.spot(glass), near = this.nearSpot(glass);
     this.height = clamp(this.height * by, closest, this.tallest);
-    const now = this.spot(glass);
-    this.centre = [this.centre[0] + place[0] - now[0], this.centre[1] + place[1] - now[1]];
+    this.centre = [this.centre[0] + place[0] - this.spot(glass)[0], this.level];
+    this.roll += near - this.nearSpot(glass);
+  }
+  private nearSpot([, y]: Pair) {
+    const height = Math.min(this.height, layout.viewHeight);
+    return this.levelAt(height) + y * height / 2;
   }
   slide(x: number, y: number) {
     this.aim = null; this.glideTo = null;
-    const { low, high } = this.limits, slack = 0.2;
-    this.centre = [clamp(this.centre[0] + x * this.height / 2, low[0] - slack, high[0] + slack), clamp(this.centre[1] + y * this.height / 2, low[1] - slack, high[1] + slack)];
+    const { edge } = this;
+    this.centre = [clamp(this.centre[0] + x * this.height / 2, -edge - 0.2, edge + 0.2), this.level];
+    this.roll += y * this.height / 2;
   }
 
   wrote(place: Pair) {
@@ -74,39 +85,47 @@ export class ChalkView {
     if (dt <= 0) return;
     this.glideTo = null;
     const share = this.share(place);
-    this.dwell = Math.max(Math.abs(share[0]), Math.abs(share[1])) > 0.84 ? this.dwell + dt : 0;
-    for (const axis of [0, 1]) {
-      const side = share[axis] < 0 ? -1 : 1, outward = moved[axis] / dt * side / this.scale;
-      const drive = Math.max(smooth(0.4, 3.5, outward), smooth(0.12, 0.4, this.dwell));
-      const want = side * smooth(0.62, 0.98, Math.abs(share[axis])) * drive * this.height * 0.62;
-      this.speed[axis] += (want - this.speed[axis]) * toward(9, dt);
-    }
+    this.dwell = Math.abs(share[0]) > 0.84 ? this.dwell + dt : 0;
+    const [along] = share, side = along < 0 ? -1 : 1, outward = moved[0] / dt * side / this.scale;
+    const drive = Math.max(smooth(0.4, 3.5, outward), smooth(0.12, 0.4, this.dwell));
+    this.speed[0] += (side * smooth(0.62, 0.98, Math.abs(along)) * drive * this.height * 0.62 - this.speed[0]) * toward(9, dt);
   }
 
   show(low: Pair, high: Pair, most: number) {
     const margin = 1.2, height = clamp((high[0] - low[0] + margin * 2) / this.aspect, layout.viewHeight, Math.min(most, this.tallest));
-    this.turn([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2], height);
+    this.turn((low[0] + high[0]) / 2, height, this.rollFor(low[1], high[1], height));
   }
-  showWall() { this.turn([0, 0], this.tallest); }
-  showBoard() { this.turn([this.centre[0], 0], layout.viewHeight); }
-  turnTo(place: Pair) {
-    if (Math.max(...this.share(place).map(Math.abs)) < 0.8) return false;
-    this.turn([place[0] + this.height * this.aspect * 0.25, this.centre[1]], this.height);
+  showWall() { this.turn(0, this.tallest, this.roll); }
+  showBoard() { this.turn(this.centre[0], layout.viewHeight, this.roll); }
+
+  reveal(low: Pair, high: Pair) {
+    const [left, right] = [low[0], high[0]].map(x => (x - this.centre[0]) / (this.height / 2) / this.aspect), roll = this.rollFor(low[1], high[1], this.height);
+    if (Math.max(Math.abs(left), Math.abs(right)) < 0.8 && Math.abs(roll - this.roll) < 0.01) return false;
+    this.turn(low[0] + this.height * this.aspect * 0.25, this.height, roll);
     return true;
   }
-  private turn([x, y]: Pair, height: number) {
-    const { low, high } = this.limitsAt(height);
-    this.stopGlide();
-    this.aim = { centre: [clamp(x, low[0], high[0]), clamp(y, low[1], high[1])], height };
-    if (this.isCalm) { this.centre = this.aim.centre; this.height = height; this.aim = null; }
+
+  rollFor(low: number, high: number, height = this.height) {
+    const floor = layout.ledgeTop + 0.3, ceiling = Math.min(layout.boardTop - layout.roller - 0.05, this.levelAt(height) + height / 2 - 0.4);
+    const middle = nearestTurn((low + high) / 2, this.roll + (floor + ceiling) / 2), half = (high - low) / 2, slack = (ceiling - floor) / 2 - half;
+    const best = middle - (floor + ceiling) / 2;
+    return slack > 0 ? clamp(this.roll, best - slack, best + slack) : best;
   }
 
-  private get limits() { return this.limitsAt(this.height); }
-  private limitsAt(height: number): { low: Pair; high: Pair } {
-    const across = Math.max(0, layout.boardWidth / 2 + 0.75 - height * this.aspect / 2);
-    const low = layout.ledgeTop - 1.45 + height / 2, high = layout.boardTop + 0.75 - height / 2, level = (low + high) / 2;
-    return low < high ? { low: [-across, low], high: [across, high] } : { low: [-across, level], high: [across, level] };
+  private turn(x: number, height: number, roll: number) {
+    const edge = this.edgeAt(height);
+    this.stopGlide();
+    this.aim = { across: clamp(x, -edge, edge), height, roll };
+    if (this.isCalm) this.arrive(this.aim);
   }
+  private arrive({ across, height, roll }: NonNullable<ChalkView['aim']>) {
+    this.height = height; this.centre = [across, this.level]; this.roll = roll; this.aim = null;
+  }
+
+  private get edge() { return this.edgeAt(this.height); }
+  private edgeAt(height: number) { return Math.max(0, layout.boardWidth / 2 + 0.75 - height * this.aspect / 2); }
+  private get level() { return this.levelAt(this.height); }
+  private levelAt(height: number) { return Math.min(layout.ledgeTop - 1.45 + height / 2, (layout.ledgeTop - 1.45 + layout.boardTop + 0.75) / 2); }
   private get tallest() { return Math.min(farthest, Math.max(layout.viewHeight, widest / this.aspect, wallHeight)); }
 
   update(dt: number) {
@@ -115,25 +134,25 @@ export class ChalkView {
   }
 
   private obey(grip: NonNullable<ChalkView['grip']>, dt: number) {
-    const [fromX, fromY] = this.centre, tall = this.height, wanted = grip.height * grip.spread / this.spread, { tallest } = this;
+    const fromX = this.centre[0], tall = this.height, wanted = grip.height * grip.spread / this.spread, { tallest, middle } = this, fromRoll = this.roll;
+    const near = this.nearSpot(middle);
     if (this.fingers.length > 1) this.height = wanted > tallest ? tallest * (wanted / tallest) ** 0.25 : wanted < closest ? closest * (wanted / closest) ** 0.25 : wanted;
-    const now = this.spot(this.middle);
-    this.centre = [fromX + grip.place[0] - now[0], fromY + grip.place[1] - now[1]];
-    const { low, high } = this.limits;
-    for (const axis of [0, 1]) {
-      const over = this.centre[axis] - clamp(this.centre[axis], low[axis], high[axis]);
-      this.centre[axis] -= over * (1 - 1 / (1 + Math.abs(over) * 1.4 / this.height));
-    }
+    this.centre = [fromX + grip.place[0] - this.spot(middle)[0], this.level];
+    this.roll += near - this.nearSpot(middle) + this.spot(grip.middle)[1] - this.spot(middle)[1];
+    grip.middle = middle;
+    const { edge } = this, over = this.centre[0] - clamp(this.centre[0], -edge, edge);
+    this.centre[0] -= over * (1 - 1 / (1 + Math.abs(over) * 1.4 / this.height));
     this.speed[0] += ((this.centre[0] - fromX) / dt - this.speed[0]) * toward(22, dt);
-    this.speed[1] += ((this.centre[1] - fromY) / dt - this.speed[1]) * toward(22, dt);
+    this.rollSpeed += ((this.roll - fromRoll) / dt - this.rollSpeed) * toward(22, dt);
     this.zoomSpeed += (Math.log(this.height / tall) / dt - this.zoomSpeed) * toward(22, dt);
   }
 
-  private approach({ centre, height }: { centre: Pair; height: number }, dt: number) {
+  private approach(aim: NonNullable<ChalkView['aim']>, dt: number) {
     const near = toward(4.2, dt);
-    this.height *= (height / this.height) ** near;
-    this.centre = [this.centre[0] + (centre[0] - this.centre[0]) * near, this.centre[1] + (centre[1] - this.centre[1]) * near];
-    if (gap(centre, this.centre) < 0.004 * height && Math.abs(height / this.height - 1) < 0.003) this.aim = null;
+    this.height *= (aim.height / this.height) ** near;
+    this.centre = [this.centre[0] + (aim.across - this.centre[0]) * near, this.level];
+    this.roll += (aim.roll - this.roll) * near;
+    if (Math.max(Math.abs(aim.across - this.centre[0]), Math.abs(aim.roll - this.roll)) < 0.003 * aim.height && Math.abs(aim.height / this.height - 1) < 0.003) this.aim = null;
   }
 
   private coast(dt: number) {
@@ -142,19 +161,20 @@ export class ChalkView {
     this.height *= Math.exp(this.zoomSpeed * dt);
     this.height += (within - this.height) * toward(9, dt);
     this.zoomSpeed *= Math.exp(-7 * dt);
+    this.roll += this.rollSpeed * dt;
+    this.rollSpeed *= Math.exp(-coasting * dt);
+    if (Math.abs(this.rollSpeed) < 0.03) this.rollSpeed = 0;
     if (this.glideTo !== null && (this.glideWait -= dt) < 0) {
-      const { low, high } = this.limits, left = clamp(this.glideTo, low[0], high[0]) - this.centre[0];
+      const { edge } = this, left = clamp(this.glideTo, -edge, edge) - this.centre[0];
       this.speed[0] += (left * 3.4 - this.speed[0]) * toward(5, dt);
       if (Math.abs(left) < 0.01) this.glideTo = null;
     }
-    const isFree = this.glideTo === null || this.glideWait > 0, { low, high } = this.limits;
-    this.centre = [this.centre[0] + this.speed[0] * dt, this.centre[1] + this.speed[1] * dt];
-    for (const axis of [0, 1]) {
-      if (isFree) this.speed[axis] *= Math.exp(-4 * dt);
-      const inside = clamp(this.centre[axis], low[axis], high[axis]);
-      if (inside === this.centre[axis]) continue;
-      this.centre[axis] += (inside - this.centre[axis]) * toward(10, dt);
-      this.speed[axis] *= Math.exp(-14 * dt);
-    }
+    const isFree = this.glideTo === null || this.glideWait > 0, { edge } = this;
+    this.centre = [this.centre[0] + this.speed[0] * dt, this.level];
+    if (isFree) this.speed[0] *= Math.exp(-4 * dt);
+    const inside = clamp(this.centre[0], -edge, edge);
+    if (inside === this.centre[0]) return;
+    this.centre[0] += (inside - this.centre[0]) * toward(10, dt);
+    this.speed[0] *= Math.exp(-14 * dt);
   }
 }

@@ -26,6 +26,7 @@ export class Chalk {
   tempo = 1;
   firmness = 1;
   isViewHeld = false;
+  unseenRoll: number | null = null;
   interrupted: (() => void) | null = null;
   slateTapped: ((slot: number) => void) | null = null;
   private tapping: { slot: number; glass: Pair } | null = null;
@@ -55,17 +56,10 @@ export class Chalk {
 
   framed(aspect: number) { if (aspect > 0) this.view.aspect = aspect; }
 
-  startAgain() {
-    this.freshTools();
-    this.log.clear();
-    this.view.centre = [0, 0]; this.view.height = layout.viewHeight; this.view.stopGlide();
-    this.board.layOut();
-  }
-
   freshTools() {
     this.letGo();
     this.hand = null; this.piece = null; this.chosen = 0;
-    this.tempo = this.firmness = 1; this.isViewHeld = false; this.interrupted = null;
+    this.tempo = this.firmness = 1; this.isViewHeld = false; this.unseenRoll = null; this.interrupted = null;
     this.sticks = chalks.map((_, index) => new ChalkStick(index));
     this.eraser = new ChalkEraser(); this.dust = new ChalkDust(); this.force = new ChalkForce();
     this.dust.isCalm = this.isCalm;
@@ -136,9 +130,15 @@ export class Chalk {
     if (tapping) this.slateTapped?.(tapping.slot);
   }
 
-  guide(tool: Tool, place: Pair, press: number) {
+  get roll() { return this.unseenRoll ?? this.view.roll; }
+  private onLoop([x, y]: Pair): Pair { return [x, y + this.roll]; }
+  private inRoom([x, y]: Pair): Pair { return [x, y - this.roll]; }
+
+  guide(tool: Tool, spot: Pair, press: number) {
     if (this.hand) this.finish();
     this.view.stopGlide();
+    this.board.roll = this.roll;
+    const place = this.inRoom(spot);
     this.choose(tool);
     this.force.script = { press, isStill: false };
     this.hand = { ...this.newHand(tool, place, [0, 0], false), reached: place, isGuided: true };
@@ -147,7 +147,7 @@ export class Chalk {
   guided(places: readonly Pair[], press: number, isStill: boolean) {
     if (!this.hand?.isGuided) return;
     this.force.script = { press, isStill };
-    this.hand.path.push(...places);
+    this.hand.path.push(...places.map(place => this.inRoom(place)));
   }
   guideEnds() { if (this.hand?.isGuided) this.hand.isLifted = true; }
 
@@ -158,7 +158,8 @@ export class Chalk {
     this.sinceLift += dt; this.sinceBoom += dt;
     this.force.wait(dt); this.log.wait(dt * this.tempo);
     const [fromX, fromY] = view.centre;
-    view.update(dt);
+    if (this.unseenRoll === null) view.update(dt);
+    this.board.roll = this.roll;
     const used = this.hand?.tool ?? null;
     if (this.hand) this.play(this.hand, view.centre[0] !== fromX || view.centre[1] !== fromY, dt);
     this.readyTools(); this.slideHomes(dt);
@@ -312,9 +313,9 @@ export class Chalk {
 
   private land(hand: Hand, stick: ChalkStick, place: Pair) {
     const { board, dust, stage, voice, random } = this, { make } = stick;
-    const power = this.force.land(place, this.sinceLift, this.view.scale), shed = power * (0.35 + 0.65 * make.grit), ground = board.trace.ground(place);
+    const power = this.force.land(place, this.sinceLift, this.view.scale), shed = power * (0.35 + 0.65 * make.grit), ground = board.coatAt(place);
     hand.line = new ChalkLine(place, this.run, power, make);
-    board.remember(place); this.log.begin(hand.tool, place, power);
+    board.remember(place); this.log.begin(hand.tool, this.onLoop(place), power);
     board.strike(place, shed, make.colour, random.range(0, 50));
     board.draw([hand.line.opening], make);
     dust.strike(place, shed, make.colour);
@@ -362,13 +363,13 @@ export class Chalk {
     const whole = places.reduce((sum, place, index) => sum + gap(index ? places[index - 1] : hand.reached, place), 0), pace = whole / dt / this.tempo / view.scale;
     force.update(pace, whole / view.scale, dt);
     if (force.isGrinding) this.grind(line, stick, dt);
-    this.log.move(places, force.press, dt * this.tempo);
+    this.log.move(places.map(place => this.onLoop(place)), force.press, dt * this.tempo);
     const { press } = force, dabs: Dab[] = places.flatMap(place => line.follow(place, pace, press, dt * this.tempo / places.length));
     hand.sinceCrumb += line.takeTurns() * 0.8;
     if (line.takeSkips() > 0) voice.skipped();
     if (!dabs.length) return;
     const far = dabs.reduce((sum, dab) => sum + gap(dab.start, dab.end), 0);
-    voice.drew(dabs, board.trace, line.side, press, make.silk);
+    voice.drew(dabs, (place: Pair) => board.coatAt(place), line.side, press, make.silk);
     board.draw(dabs, make);
     dust.scrape(begun, line.tip, press, dt, 0.06 + 0.94 * make.grit, make.colour);
     hand.drawn += far; this.run += far;
@@ -385,9 +386,9 @@ export class Chalk {
     const places = hand.path.map(place => this.aimed(hand, place)), goal = places[places.length - 1] ?? hand.reached, wasWiping = eraser.course === 'wiping';
     const moved: Pair = [goal[0] - hand.reached[0], goal[1] - hand.reached[1]], far = Math.hypot(...moved);
     hand.path = [];
-    if (wasWiping) this.log.move(places, 0.5, dt * this.tempo);
+    if (wasWiping) this.log.move(places.map(place => this.onLoop(place)), 0.5, dt * this.tempo);
     if (eraser.update(dt, goal, moved)) {
-      this.log.begin(hand.tool, goal, 0.5);
+      this.log.begin(hand.tool, this.onLoop(goal), 0.5);
       const shed = eraser.beat(), place: Pair = [eraser.centre[0], eraser.centre[1]];
       voice.feltLanded(shed); board.printFelt(place, eraser.turn, shed); dust.beat(place, eraser.turn, shed); stage.knock(0.25 + 0.5 * shed);
     }

@@ -1,4 +1,4 @@
-import type { Pair } from './layout';
+import { nearestTurn, type Pair } from './layout';
 
 export interface Touch { place: Pair; press: number; after: number }
 export interface Stroke { tool: number; pause: number; touches: Touch[] }
@@ -9,23 +9,27 @@ export class StrokeLog {
   strokes: Stroke[] = [];
   private open: Stroke | null = null;
   private idle = 0;
+  private shift = 0;
 
   wait(dt: number) { if (!this.open) this.idle += dt; }
   begin(tool: number, place: Pair, press: number) {
     this.end();
-    this.open = { tool, pause: this.idle, touches: [{ place, press, after: 0 }] };
+    const last = this.strokes.at(-1)?.touches.at(-1)?.place[1] ?? 0;
+    this.shift = nearestTurn(place[1], last) - place[1];
+    this.open = { tool, pause: this.idle, touches: [{ place: this.shifted(place), press, after: 0 }] };
     this.idle = 0;
   }
   move(places: readonly Pair[], press: number, dt: number) {
     const { open } = this;
     if (!open) return;
     if (!places.length) open.touches.push({ place: open.touches[open.touches.length - 1].place, press, after: dt });
-    for (const place of places) open.touches.push({ place, press, after: dt / places.length });
+    for (const place of places) open.touches.push({ place: this.shifted(place), press, after: dt / places.length });
   }
   end() {
     if (this.open) this.strokes.push({ ...this.open, touches: thinned(this.open.touches, looseness) });
     this.open = null;
   }
+  private shifted([x, y]: Pair): Pair { return [x, y + this.shift]; }
   drop() { this.open = null; }
   clear() { this.strokes = []; this.open = null; this.idle = 0; }
 }

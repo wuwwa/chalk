@@ -1,5 +1,5 @@
-import { brush } from './gl';
-import { dabLimit } from './layout';
+import { brush, glsl } from './gl';
+import { dabLimit, layout } from './layout';
 
 const job = `
 uniform vec4 jobCorner, jobBoard, jobColour, jobTool, jobMotion, jobSpan;
@@ -33,6 +33,11 @@ vec2 pixelOf(vec2 world) {
     return vec2(world.x - jobBoard.x, jobBoard.y - world.y) * jobBoard.z;
 }
 
+vec4 soilAt(uvec2 texel) {
+    int tall = textureSize(ground, 0).y, row = int(texel.y) % (2 * tall);
+    return texelFetch(ground, ivec2(int(texel.x), row < tall ? row : 2 * tall - 1 - row), 0);
+}
+
 float armArc(vec2 p, float station) {
     vec2 off = p - vec2(station * 4.4 - 12.0 + 1.6 * (hash(vec2(station, 3.0)) - 0.5), -4.6);
     float reach = length(off), turn = atan(off.x, off.y);
@@ -58,14 +63,14 @@ painted = vec4(grain, cloud, swipe, scratch);
 `;
 
 const layLesson = `
-vec2 uv = (vec2(at) + 0.5) / vec2(textureSize(ground, 0));
-float grain = texelFetch(ground, ivec2(at), 0).r;
+vec2 uv = (vec2(at) + 0.5) / (jobSpan.zw);
+float grain = soilAt(at).r;
 vec2 p = worldOf(at);
 vec3 written = texture(ink, uv).rgb;
 float smudged = 0.0;
 for (int i = -3; i <= 3; i++) {
     float along = float(i) * 0.012 + 0.010 * (hash(vec2(at) * 0.7 + float(i)) - 0.5);
-    smudged += texture(ink, uv + vec2(along, 0.25 * along) / vec2(22.0, 8.0)).g;
+    smudged += texture(ink, uv + vec2(along, 0.25 * along) / vec2(22.0, ${glsl(layout.loop)})).g;
 }
 smudged /= 7.0;
 float fibre = noise(p * vec2(70.0, 96.0)) * 0.5 + noise(p * 34.0) * 0.5;
@@ -79,9 +84,9 @@ painted = vec4(tint * cover, cover);
 
 const drawChalk = `
 vec2 p = worldOf(at);
-float grain = texelFetch(ground, ivec2(at), 0).r;
+float grain = soilAt(at).r;
 float cover = 0.0, film = 0.0, strand = 0.5, heavy = 0.0, ridge = 0.0;
-float buried = texelFetch(ground, ivec2(at), 0).a, silk = jobMotion.x;
+float buried = soilAt(at).a, silk = jobMotion.x;
 int count = int(jobTool.x);
 for (int i = 0; i < count; i++) {
     vec2 a = dabLines[i].xy, b = dabLines[i].zw;
@@ -167,7 +172,7 @@ float gust = noise(way * 2.3 + seed) * 0.6 + noise(way * 7.0 + seed * 1.7) * 0.4
 float rays = noise(vec2(gust * 3.0, 0.0) + way * 19.0 + seed);
 float lopsided = 1.0 + 0.45 * smoothstep(0.3, -0.9, way.y);
 float reached = d / ((0.45 + 0.85 * gust) * lopsided);
-float grain = texelFetch(ground, ivec2(at), 0).r;
+float grain = soilAt(at).r;
 float cloud = noise(p * 3.2 + seed) * 0.6 + noise(p * 9.0 + seed) * 0.4;
 float haze = 0.12 * power * smoothstep(0.35, 0.8, cloud) * smoothstep(0.9, 0.1, reached);
 float streak = power * smoothstep(0.50, 0.86, rays) * smoothstep(0.30, 0.02, reached) * (0.35 + 0.65 * noise(vec2(length(off) * 21.0, seed) + way * 6.0));
@@ -215,7 +220,7 @@ for (int i = 1; i <= 6; i++) {
     dragged += texture(before, clamp(pixelOf(p - way * back) - jobCorner.xy, vec2(0.5), jobSpan.xy - 0.5) / vec2(textureSize(before, 0)));
 }
 dragged /= 6.0;
-float grain = texelFetch(ground, ivec2(at), 0).r;
+float grain = soilAt(at).r;
 vec4 smear = dragged * (0.16 + 0.40 * fibre * fibre) * (1.0 + 0.55 * jobColour.w) * (1.2 - 0.6 * grain);
 float laid = 0.05 * jobColour.w * (0.3 + fibre) * (1.2 - 0.8 * grain) * (1.0 - keep) * touch;
 painted = old * keep + smear * (1.0 - keep) * touch + vec4(0.86, 0.85, 0.80, 1.0) * laid;
@@ -230,7 +235,7 @@ float inside = 1.0 - smoothstep(-0.05, 0.015, outside + 0.03 * noise(p * 30.0));
 float layers = 0.45 + 0.55 * smoothstep(0.10, 0.30, abs(fract(local.x * 7.0) - 0.5));
 float patchy = 0.35 + 0.9 * noise(p * 7.0 + 3.0) * noise(p * 21.0);
 float halo = 0.10 * exp(-max(outside, 0.0) * 9.0) * noise(p * 6.0) * step(0.0, outside) * smoothstep(0.24, 0.0, outside);
-float share = amount * (inside * layers * patchy * 0.55 + halo) * (1.15 - 0.7 * texelFetch(ground, ivec2(at), 0).r);
+float share = amount * (inside * layers * patchy * 0.55 + halo) * (1.15 - 0.7 * soilAt(at).r);
 painted = mix(texelFetch(before, ivec2(slot), 0), vec4(jobColour.rgb, 1.0), saturate(share));
 `;
 
