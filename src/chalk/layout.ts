@@ -49,6 +49,12 @@ export function onBoard([x, y]: Pair, margin: number): Pair {
   return [clamp(x, boardLeft + margin, boardLeft + boardWidth - margin), clamp(y, ledgeTop + margin, boardTop - layout.roller - margin)];
 }
 
+export function shareWithin([fromX, fromY]: Pair, [toX, toY]: Pair, margin: number) {
+  const { boardLeft, boardWidth, boardTop } = layout;
+  const along = (from: number, to: number, low: number, high: number) => to > high ? (high - from) / (to - from) : to < low ? (low - from) / (to - from) : 1;
+  return clamp(Math.min(along(fromX, toX, boardLeft + margin, boardLeft + boardWidth - margin), along(fromY, toY, ledgeTop + margin, boardTop - layout.roller - margin)), 0, 1);
+}
+
 export class Chance {
   private state: number;
   constructor(seed: number) { this.state = seed >>> 0 || 1; }

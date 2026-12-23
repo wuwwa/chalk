@@ -4,6 +4,7 @@ import { add, after, around, between, blend, swung, times, unit, type Turn } fro
 export interface Pose { tip: Place; axis: Place }
 type Course = 'resting' | 'striking' | 'drawing' | 'carried' | 'waiting' | 'homing';
 
+const swingPull = 0.022, mostSwing = 0.46, swingSpring = 150, swingDamp = 17, armSweep = 0.27;
 const strikeTime = 0.033, pickedUpClock = 0.55, homeTime = 0.42, shortest = 0.24, wearPerUnit = 0.0032;
 const yaws = [0.05, -0.09, 0.12, -0.04, 0.015], depths = [0.03, -0.02, -0.06, 0.05, 0];
 
@@ -26,7 +27,10 @@ export class ChalkStick {
   private from: Pose;
   private lean = 0;
   private clock = 0;
-  private lag: Pair = [0, 0];
+  sweep = { middle: 0, edge: 1 };
+  private swing: Pair = [0, 0];
+  private swingSpeed: Pair = [0, 0];
+  private lastReady: Place | null = null;
 
   constructor(readonly index: number) {
     this.make = chalks[index];
@@ -67,15 +71,31 @@ export class ChalkStick {
   }
   wear(distance: number) { this.length = Math.max(shortest, this.length - wearPerUnit * distance * (0.3 + 0.7 * this.make.grit)); }
 
+  private trail(shift: Pair, dt: number) {
+    if (dt <= 0) return;
+    const pace = Math.hypot(...shift) / dt, share = pace > 0 ? Math.min(swingPull, mostSwing / pace) / dt : 0;
+    for (const axis of [0, 1]) {
+      this.swingSpeed[axis] += ((shift[axis] * share - this.swing[axis]) * swingSpring - this.swingSpeed[axis] * swingDamp) * dt;
+      this.swing[axis] += this.swingSpeed[axis] * dt;
+    }
+  }
+
+  private heldAt([across, up]: Pair): Place {
+    const [x, y, z] = blend(layout.heldAxis, layout.sideAxis, this.lean), turn = -armSweep * clamp((across - this.sweep.middle) / this.sweep.edge, -1, 1);
+    const wayX = x * Math.cos(turn) - y * Math.sin(turn) - this.swing[0], wayY = x * Math.sin(turn) + y * Math.cos(turn) - this.swing[1];
+    const [axisX, axisY, axisZ] = unit([wayX, wayY, z]), lowest = -Math.max(0, up - layout.ledgeTop - this.make.radius) / this.length;
+    if (axisY >= lowest) return [axisX, axisY, axisZ];
+    const level = Math.sqrt((1 - lowest * lowest) / (axisX * axisX + axisZ * axisZ));
+    return [axisX * level, lowest, axisZ * level];
+  }
+
   update(dt: number, target: Pair = [0, 0], shift: Pair = [0, 0], side = 0): boolean {
     this.clock += dt;
-    for (const axis of [0, 1]) {
-      const pull = dt > 0 ? clamp(shift[axis] / dt * 0.012, -0.2, 0.2) : 0;
-      this.lag[axis] += (pull - this.lag[axis]) * toward(14, dt);
-    }
+    const { ready, lastReady } = this, isFollowing = this.course === 'waiting' && this.following > 0 && !!ready;
+    this.lastReady = ready;
+    this.trail(isFollowing && lastReady ? [ready[0] - lastReady[0], ready[1] - lastReady[1]] : shift, dt);
     this.lean += (side - this.lean) * toward(16, dt);
-    const [x, y, z] = blend(layout.heldAxis, layout.sideAxis, this.lean);
-    const held: Pose = { tip: [...target, 0], axis: unit([x - this.lag[0], y - this.lag[1], z]) };
+    const held: Pose = { tip: [...target, 0], axis: this.heldAt(isFollowing ? [ready[0], ready[1]] : target) };
     switch (this.course) {
       case 'resting': this.pose = this.rest; return false;
       case 'striking': {

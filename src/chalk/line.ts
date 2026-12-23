@@ -108,7 +108,7 @@ export class ChalkLine {
     const before = Math.floor(this.skipRun / skipEvery);
     this.skipRun += far;
     if (Math.floor(this.skipRun / skipEvery) > before) this.skips++;
-    return this.skipRun / skipEvery % 1 < 0.24 ? 1.12 : 0;
+    return 1 - 0.45 * smooth(0.1, 0.5, Math.abs(this.skipRun / skipEvery % 1 - 0.5) * 2);
   }
 
   private curve(end: Pair, nextControl: Pair): Dab[] {

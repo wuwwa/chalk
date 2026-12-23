@@ -1,7 +1,7 @@
 import type { Chalk } from './chalk';
 import type { Pair } from './layout';
 
-const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, passSlack = 6, clickLag = 400, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 8, thumbRests = 700;
+const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, coastGap = 120, passSlack = 6, clickLag = 400, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 8, thumbRests = 700;
 const steers: Readonly<Record<string, Pair>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 interface Touching { from: PointerEvent; isStill: boolean }
@@ -13,7 +13,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   const pointers = new Set<number>(), held = new Set<string>(), listening = new AbortController(), { signal } = listening;
   let isEnabled = true, isDrawing = false, spot: Pair = [0, 0.1], pen: number | null = null, lastPen = -Infinity, resting: PointerEvent | null = null;
   let pressed: PointerEvent | null = null, passing: number | null = null, passedAt = -Infinity;
-  let isSpaceHeld = false;
+  let isSpaceHeld = false, isCoasting = false, lastWheel = -Infinity;
   const touching = new Map<number, Touching>();
   let mostTouching = 0, touchedAt = 0;
 
@@ -149,6 +149,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
       if (event.pointerType !== 'touch' && isEnabled) { chalk.hover(glassAt(event.clientX, event.clientY)); tell(); }
       return;
     }
+    if (event.pointerType === 'mouse' && !event.buttons) return release(event);
     const steps = event.getCoalescedEvents?.() ?? [];
     for (const step of steps.length ? steps : [event]) chalk.moved(event.pointerId, finger(step));
   }, { signal });
@@ -158,7 +159,10 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
 
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
-    if (!isEnabled) return;
+    const sinceWheel = event.timeStamp - lastWheel;
+    lastWheel = event.timeStamp;
+    isCoasting = pointers.size > 0 || isDrawing || (isCoasting && sinceWheel < coastGap);
+    if (!isEnabled || isCoasting) return;
     const step = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 320 : 1, half = Math.max(1, canvas.clientHeight / 2);
     if (event.ctrlKey || event.metaKey) chalk.view.zoomAt(glassAt(event.clientX, event.clientY), Math.min(biggestNotch, Math.max(1 / biggestNotch, Math.exp(event.deltaY * step * 0.012))));
     else chalk.view.slide((event.shiftKey ? event.deltaX || event.deltaY : event.deltaX) * step / half, event.shiftKey ? 0 : -event.deltaY * step * wheelReach / half);

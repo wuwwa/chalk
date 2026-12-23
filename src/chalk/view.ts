@@ -21,7 +21,6 @@ export class ChalkView {
   private hasDrifted = false;
   private glideTo: number | null = null;
   private glideWait = 0;
-  private dwell = 0;
   isHurried = false;
 
   get goalRoll() { return this.aim?.roll ?? this.roll; }
@@ -95,7 +94,6 @@ export class ChalkView {
   private headsOut(from: number, to: number, side: number) { return smooth(0.5, 1.2, (to - from) * side / this.scale); }
 
   wrote(place: Pair, startedAt: number) {
-    this.dwell = 0;
     const along = this.share(place)[0];
     if (this.isCalm || Math.abs(along) <= 0.66 || this.height >= 14) return;
     if (along < 0 && this.headsOut(startedAt, place[0], -1) < 1) return;
@@ -107,9 +105,8 @@ export class ChalkView {
     if (dt <= 0) return;
     this.glideTo = null;
     const share = this.share(place);
-    this.dwell = Math.abs(share[0]) > 0.84 ? this.dwell + dt : 0;
     const [along] = share, side = along < 0 ? -1 : 1, outward = moved[0] / dt * side / this.scale;
-    const drive = Math.max(smooth(0.4, 3.5, outward), smooth(0.12, 0.4, this.dwell));
+    const drive = smooth(0.4, 3.5, outward);
     if (Math.abs(this.speed[0]) > 0.2) this.hasDrifted = true;
     this.speed[0] += (side * smooth(0.74, 0.98, Math.abs(along)) * drive * this.headsOut(startedAt, place[0], side) * this.height * 0.62 - this.speed[0]) * toward(9, dt);
   }

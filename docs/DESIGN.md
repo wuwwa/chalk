@@ -31,6 +31,13 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - Hidden replays (undo, taking a note down, a wipe's end) use spare tools, so the ones on show never jump.
 - Nothing sits on the board. The buttons are plain words on the wall under the ledge, and a drag that starts on one pulls
   the board, like the rest of that wall. Sound is struck through when it is off.
+- A chalk line stops where the hand leaves the board and a new one starts where it comes back. It never slides along the
+  ledge or the edge. The eraser still rubs right up to the edge.
+- The board never moves under a line being written: the tail of a wheel or trackpad flick is dropped once chalk touches,
+  and resting near the side does not creep the view along.
+- A fast stroke pushed away from the hand goes faint in beats. It never breaks into dashes.
+- The chalk is held, not pinned: it trails the way it moves, swings back when it stops, turns with the arm from one side
+  of the view to the other, and lies flatter near the ledge instead of passing through it.
 - A thumb parked at the edge of a phone is not a finger.
 - Tapping the eraser's place while holding it puts it back, and the last chalk returns to the hand.
 - The grain belongs to the board, so going over a line fills it in.
