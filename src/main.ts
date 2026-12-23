@@ -63,8 +63,10 @@ function copiedBySelection(text: string) {
   return isCopied;
 }
 
+function sayNothingWritten() { if (!notice.isOffering) notice.say('Nothing written yet'); }
+
 async function share(strokes: readonly Stroke[]) {
-  if (!strokes.length) return notice.say('Nothing written yet');
+  if (!strokes.length) return sayNothingWritten();
   let isTooLong = false;
   const link = linkTo(strokes).then(address => {
     isTooLong = !address;
@@ -83,11 +85,11 @@ async function share(strokes: readonly Stroke[]) {
 
 async function receivedLetter(): Promise<Stroke[] | null> {
   if (!hasLetter()) return null;
-  try { return await openLetter(); } catch { notice.say('This link is broken'); return null; }
+  try { const letter = await openLetter(); if (letter.length) return letter; throw new Error('The letter is empty.'); } catch { notice.say('This link is broken'); return null; }
 }
 
 function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
-  const play = part<HTMLButtonElement>('play'), again = part('again'), start = () => { play.hidden = true; again.hidden = false; classroom.replay(letter); };
+  const play = part<HTMLButtonElement>('play'), again = part('again'), start = () => { play.hidden = true; again.hidden = part('keep').hidden = false; const undo = classroom.replay(letter); if (undo) notice.offerUndo('Cleared', undo); };
   part('mine').hidden = play.hidden = false;
   play.addEventListener('click', () => { start(); canvas.focus({ preventScroll: true }); });
   again.addEventListener('click', start);
@@ -95,6 +97,7 @@ function offerToPlay(classroom: Classroom, letter: readonly Stroke[]) {
 }
 
 async function wipe(classroom: Classroom) {
+  if (notice.isOffering && !classroom.strokes.length) return;
   notice.close();
   const undo = await classroom.wipe();
   if (undo) notice.offerUndo('Wiped', undo);
@@ -110,17 +113,19 @@ function askToPersist() {
 
 async function keep(classroom: Classroom) {
   const result = await classroom.keep();
+  if (result === 'busy') return;
+  if (result === 'empty') return sayNothingWritten();
   notice.say(keepNotices[result]);
   if (result === 'kept') askToPersist();
 }
 
-const keepNotices = { kept: 'Kept', empty: 'Nothing written yet', full: 'The wall is full', failed: 'Could not keep this' };
+const keepNotices = { kept: 'Kept', full: 'The wall is full', failed: 'Could not keep this' };
 
 async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
-  for (const id of ['wipe', 'keep']) part(id).hidden = !!letter;
+  part('wipe').hidden = part('keep').hidden = !!letter;
   const classroom = openClassroom({
-    canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => notice.close(), onFull: () => notice.say(keepNotices.full),
+    canvas, cursor: part('cursor'), speaker, isOwn: !letter, onTrouble: hasStopped, onDraw: () => notice.close(), onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
   });
   bindSound(speaker, isSoundOn);

@@ -7,6 +7,7 @@ const looseness = 0.012, pressWeight = 0.08;
 
 export class StrokeLog {
   strokes: Stroke[] = [];
+  revision = 0;
   private open: Stroke | null = null;
   private idle = 0;
   private shift = 0;
@@ -26,12 +27,13 @@ export class StrokeLog {
     for (const place of places) open.touches.push({ place: this.shifted(place), press, after: dt / places.length });
   }
   end() {
-    if (this.open) this.strokes.push({ ...this.open, touches: thinned(this.open.touches, looseness) });
+    if (this.open) { this.strokes.push({ ...this.open, touches: thinned(this.open.touches, looseness) }); this.revision++; }
     this.open = null;
   }
   private shifted([x, y]: Pair): Pair { return [x, y + this.shift]; }
   drop() { this.open = null; }
-  clear() { this.strokes = []; this.open = null; this.idle = 0; }
+  fill(strokes: readonly Stroke[]) { this.strokes = [...strokes]; this.revision++; }
+  clear() { this.strokes = []; this.revision++; this.open = null; this.idle = 0; }
 }
 
 export function thinned(touches: readonly Touch[], tolerance: number): Touch[] {

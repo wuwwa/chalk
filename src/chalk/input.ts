@@ -6,6 +6,8 @@ const steers: Readonly<Record<string, Pair>> = { ArrowLeft: [-1, 0], ArrowRight:
 
 export interface ChalkInput { advance(dt: number): void; clear(): void; setEnabled(isEnabled: boolean): void; dispose(): void }
 
+const cursors = { press: 'pointer', pull: 'grab', held: 'grabbing', write: 'crosshair' } as const;
+
 export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, chalk: Chalk, onActive: (isActive: boolean) => void): ChalkInput {
   const pointers = new Set<number>(), held = new Set<string>(), listening = new AbortController(), { signal } = listening;
   let isEnabled = true, isDrawing = false, spot: Pair = [0, 0.1], pen: number | null = null, lastPen = -Infinity, resting: PointerEvent | null = null;
@@ -71,6 +73,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
     tell();
   }, { signal });
   canvas.addEventListener('pointermove', event => {
+    if (event.pointerType === 'mouse') canvas.style.cursor = cursors[pointers.size && chalk.isTravelling ? 'held' : pointers.size ? 'write' : chalk.feelAt(glassAt(event.clientX, event.clientY))];
     if (!pointers.has(event.pointerId)) return;
     const steps = event.getCoalescedEvents?.() ?? [];
     for (const step of steps.length ? steps : [event]) chalk.moved(event.pointerId, finger(step));

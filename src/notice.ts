@@ -19,6 +19,7 @@ export class Notice {
     host.addEventListener('focusout', () => { this.isFocused = false; this.recount(); });
   }
 
+  get isOffering() { return this.isShown && !this.action.hidden; }
   say(message: string) { this.show(message, shownFor); }
 
   offerUndo(message: string, undo: () => void) {

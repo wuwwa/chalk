@@ -17,7 +17,7 @@ interface Hand { tool: Tool; path: Pair[]; glass: Pair; line: ChalkLine | null; 
 interface Finger { glass: Pair; contact: number; pencil: number | null }
 
 export const eraserTool: Tool = chalks.length;
-const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05;
+const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, homeSlack = 0.12, tapSlack = 0.05, jointGrip = 0.12;
 const rollers = [layout.boardTop - layout.roller, layout.ledgeTop];
 
 export class Chalk {
@@ -28,6 +28,7 @@ export class Chalk {
   firmness = 1;
   isViewHeld = false;
   unseenRoll: number | null = null;
+  wrote: (() => void) | null = null;
   interrupted: (() => void) | null = null;
   slateTapped: ((slot: number) => void) | null = null;
   private tapping: { slot: number; glass: Pair } | null = null;
@@ -71,7 +72,9 @@ export class Chalk {
 
   calm(isCalm: boolean) { this.isCalm = this.view.isCalm = this.dust.isCalm = this.stage.isCalm = isCalm; }
   letGo() { this.tapping = null; for (const id of [...this.glasses.keys()]) this.ended(id); this.isMoving = false; this.view.hold([]); }
+  settle() { if (this.hand) this.finish(); this.log.end(); }
   abandon() { if (this.hand) this.travel(); this.letGo(); }
+  get isTravelling() { return this.isMoving; }
   get isBusy() { return this.glasses.size > 0 || !!this.hand; }
 
   choose(tool: Tool) {
@@ -97,15 +100,16 @@ export class Chalk {
     if (this.glasses.size > 1) { this.tapping = null; return this.travel(); }
     this.view.stopGlide();
     if (this.hand) this.finish();
-    const { view } = this, place = view.spot(glass), slot = this.stage.slates.slotAt(view.eye, view.direction(glass));
+    const { view } = this, place = view.spot(glass), slot = this.slotAt(glass);
     if (slot !== null) { this.tapping = { slot, glass }; return this.travel(); }
-    if (place[1] < layout.ledgeTop + layout.ledgeGrip * Math.max(1, view.scale)) {
-      const onLedge = view.spot(glass, layout.restDepth), tool = onLedge[1] > layout.ledgeTop - 0.3 * view.scale ? this.near(onLedge[0]) : null;
+    if (this.isOnLedge(glass)) {
+      const tool = this.toolAt(glass);
       if (tool === null) this.travel(); else this.take(tool, place, glass);
     } else if (this.isOffBoard(place)) {
       if (this.stage.nudgeLamp(view.eye, view.direction(glass))) this.voice.toolSettled();
       this.travel();
-    } else {
+    } else if (this.isOnJoint(place)) this.travel();
+    else {
       const tool = this.freeTool();
       if (tool !== null) this.start(tool, place, glass);
     }
@@ -214,6 +218,22 @@ export class Chalk {
 
   isOnLedge(glass: Pair) { return this.view.spot(glass)[1] < layout.ledgeTop + layout.ledgeGrip * Math.max(1, this.view.scale); }
 
+  feelAt(glass: Pair): 'press' | 'pull' | 'write' {
+    if (this.slotAt(glass) !== null) return 'press';
+    if (this.isOnLedge(glass)) return this.toolAt(glass) === null ? 'pull' : 'press';
+    const place = this.view.spot(glass);
+    return this.isOffBoard(place) || this.isOnJoint(place) ? 'pull' : 'write';
+  }
+  private slotAt(glass: Pair) { return this.stage.slates.slotAt(this.view.eye, this.view.direction(glass)); }
+  private toolAt(glass: Pair) {
+    const [x, y] = this.view.spot(glass, layout.restDepth);
+    return y > layout.ledgeTop - 0.3 * this.view.scale ? this.near(x) : null;
+  }
+  private isOnJoint([, y]: Pair) {
+    const along = y + this.roll - layout.boardTop;
+    return Math.abs(along - layout.section * Math.round(along / layout.section)) < jointGrip * Math.max(1, this.view.scale);
+  }
+
   private isOffBoard([x, y]: Pair) {
     const room = 0.4 * this.view.scale;
     return Math.abs(x) > layout.boardWidth / 2 + room || y > layout.boardTop + room;
@@ -270,6 +290,7 @@ export class Chalk {
     if (!hand) return;
     this.hand = null; this.force.script = null;
     this.log.end();
+    if (!hand.isGuided) this.wrote?.();
     if (hand.tool === eraserTool) {
       if (this.eraser.course === 'wiping') this.voice.feltLifted();
       this.eraser.release();

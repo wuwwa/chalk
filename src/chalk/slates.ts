@@ -54,6 +54,7 @@ export class SlateWall {
   rise(slot: number, region: Region) { this.hung.add(slot); this.flights.set(slot, new Flight(slot, region, true)); }
   fall(slot: number, region: Region) { this.flights.set(slot, new Flight(slot, region, false)); }
   melt(slot: number) { this.flights.get(slot)?.melt(); }
+  isUp(slot: number) { return this.hung.has(slot); }
   isFlying(slot: number) { const flight = this.flights.get(slot); return !!flight && !flight.isOver; }
 
   update(dt: number) {
