@@ -29,6 +29,7 @@ export class ChalkBoard {
   private readonly paper: Sheet;
   private remembered: { patch: Patch; at: number }[] = [];
   private opening: (() => void)[] = [];
+  private hasGround = false;
 
   constructor(private readonly gl: WebGL2RenderingContext, isRoomy: boolean) {
     const canBlend = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
@@ -63,9 +64,10 @@ export class ChalkBoard {
     this.trace = new Trace(); this.remembered = [];
     const { width, height } = this.live, tiles = this.tiles({ x: 0, y: 0, width, height }), soil = this.tiles({ x: 0, y: 0, width, height: this.ground.height }), colour: Four = [...chalks[0].colour, 1];
     this.opening = [
-      ...soil.map(tile => () => this.run('prepareGround', {}, tile, { target: this.ground, keepsOld: false })),
+      ...this.hasGround ? [] : soil.map(tile => () => this.run('prepareGround', {}, tile, { target: this.ground, keepsOld: false })),
       () => this.loadInk(),
       ...tiles.map(tile => () => this.run('layLesson', { colour }, tile, { keepsOld: false })),
+      () => { this.hasGround = true; this.dropInk(); },
       ...lessonSweeps().map(sweep => () => {
         for (let index = 1; index < sweep.path.length; index++) this.wipeLoop(sweep.path[index - 1], sweep.path[index], sweep.facing, sweep.halves, sweep.bite);
       }),
@@ -196,6 +198,12 @@ export class ChalkBoard {
     this.programs.forEach(program => program.dispose());
     [this.live, this.ground, this.before, this.memory, this.paper].forEach(sheet => dropSheet(gl, sheet));
     gl.deleteTexture(this.ink);
+  }
+
+  private dropInk() {
+    const { gl } = this;
+    gl.bindTexture(gl.TEXTURE_2D, this.ink);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   }
 
   private loadInk() {

@@ -1,5 +1,5 @@
 import { eraserTool, type Chalk } from './chalk/chalk';
-import { clamp, layout, nearestTurn, type Pair } from './chalk/layout';
+import { clamp, gap, layout, nearestTurn, type Pair } from './chalk/layout';
 import type { ChalkView } from './chalk/view';
 import type { Stroke, Touch } from './chalk/strokes';
 
@@ -8,12 +8,19 @@ const between = (from: Touch, to: Touch, share: number): Pair => [
   from.place[0] + (to.place[0] - from.place[0]) * share, from.place[1] + (to.place[1] - from.place[1]) * share,
 ];
 
+const penStep = 0.12;
+function pointsAlong(from: Pair, to: Pair): Pair[] {
+  const pieces = Math.max(1, Math.ceil(gap(from, to) / penStep));
+  return Array.from({ length: pieces }, (_, piece): Pair => [from[0] + (to[0] - from[0]) * (piece + 1) / pieces, from[1] + (to[1] - from[1]) * (piece + 1) / pieces]);
+}
+
 export class Reading {
   isOver = false;
   private index = -1;
   private wait = settling;
   private clock = 0;
   private next = 1;
+  private pen: Pair = [0, 0];
   private phase: 'pausing' | 'landing' | 'writing' | 'lifting' = 'pausing';
   private readonly tempo: number;
   private isHurried = false;
@@ -56,16 +63,18 @@ export class Reading {
     if (!stroke) return this.finish();
     const [{ place, press }] = stroke.touches, [low, high] = boundsOf([stroke]);
     if (this.isInstant) this.chalk.unseenRoll = (low[1] + high[1] - layout.ledgeTop - layout.boardTop) / 2;
+    this.pen = place;
     this.chalk.guide(stroke.tool, place, press);
     this.phase = 'landing'; this.wait = landing;
   }
 
   private write(dt: number) {
-    const { touches } = this.strokes[this.index], places: Pair[] = [];
+    const { touches, tool } = this.strokes[this.index], places: Pair[] = [];
+    const passes = (place: Pair) => { places.push(...tool === eraserTool ? [place] : pointsAlong(this.pen, place)); this.pen = place; };
     this.clock += dt;
     while (this.next < touches.length && this.clock >= touches[this.next].after) {
       this.clock -= touches[this.next].after;
-      places.push(touches[this.next].place);
+      passes(touches[this.next].place);
       this.next++;
     }
     const from = touches[this.next - 1], to = touches[this.next];
@@ -76,7 +85,7 @@ export class Reading {
       return;
     }
     const share = to.after > 0 ? this.clock / to.after : 1, isStill = from.place[0] === to.place[0] && from.place[1] === to.place[1];
-    if (!isStill) places.push(between(from, to, share));
+    if (!isStill) passes(between(from, to, share));
     this.chalk.guided(places, from.press + (to.press - from.press) * share, isStill && to.press > from.press);
   }
 
@@ -106,13 +115,18 @@ function swing([fromX, fromY]: Pair, [toX, toY]: Pair, bow: number, pace: number
   });
 }
 
-export function sweepOf([left, bottom]: Pair, [right, top]: Pair): Stroke {
-  const rows = Math.max(1, Math.ceil((top - bottom) / rowGap)), pace = Math.max(sweepPace, (right - left) * rows / longestSweep);
-  const uneven = (row: number) => 0.16 * Math.sin(row * 2.4 + left);
+function sweepOf([left, bottom]: Pair, [right, top]: Pair): Stroke {
+  const rows = Math.max(1, Math.ceil((top - bottom) / rowGap)) + 1, gap = (top - bottom) / Math.max(1, rows - 1), pace = Math.max(sweepPace, (right - left) * rows / longestSweep);
   const within = ([x, y]: Pair): Pair => [clamp(x, left, right), clamp(y, bottom, top)];
-  const turns = Array.from({ length: rows + 2 }, (_, row) => within([row % 2 ? right - Math.abs(uneven(row)) : left + Math.abs(uneven(row)), top + (bottom - top) * Math.min(1, row / rows) + uneven(row)]));
-  const touches = turns.slice(1).flatMap((turn, row) => swing(turns[row], turn, 0.42 + uneven(row * 3), pace).map(touch => ({ ...touch, place: within(touch.place) })));
-  return { tool: eraserTool, pause: 0, touches: [{ place: turns[0], press: 0.5, after: 0 }, ...touches] };
+  const touches: Touch[] = [];
+  let at: Pair = [left, top];
+  for (let row = 0; row < rows; row++) {
+    const level = top - row * gap, sag = 0.12 + 0.1 * Math.sin(row * 2.4 + left), end: Pair = [row % 2 ? left : right, level - sag];
+    touches.push(...swing(at, end, 0.2 + 0.1 * Math.sin(row * 1.7), pace));
+    at = [end[0], level - gap];
+    touches.push({ place: at, press: 0.5, after: (gap - sag) / pace });
+  }
+  return { tool: eraserTool, pause: 0, touches: [{ place: [left, top], press: 0.5, after: 0 }, ...touches.map(touch => ({ ...touch, place: within(touch.place) }))] };
 }
 
 export function sweepsOver(view: ChalkView, strokes: readonly Stroke[]): { seen: Stroke; hidden: Stroke[] } {

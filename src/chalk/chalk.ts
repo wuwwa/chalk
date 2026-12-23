@@ -408,7 +408,7 @@ export class Chalk {
     if (eraser.update(dt, goal, moved)) {
       this.log.begin(hand.tool, this.onLoop(goal), 0.5);
       const shed = eraser.beat(), place: Pair = [eraser.centre[0], eraser.centre[1]];
-      voice.feltLanded(shed); board.printFelt(place, eraser.turn, shed); dust.beat(place, eraser.turn, shed); stage.knock(0.25 + 0.5 * shed);
+      voice.feltLanded(shed); if (!this.force.script) board.printFelt(place, eraser.turn, shed); dust.beat(place, eraser.turn, shed); stage.knock(0.25 + 0.5 * shed);
     }
     if (wasWiping) {
       const lift: Pair = [eraser.centre[0] - goal[0], eraser.centre[1] - goal[1]], raised = ([x, y]: Pair): Pair => [x + lift[0], y + lift[1]];

@@ -14,7 +14,7 @@ export class Speaker {
   constructor(private isEnabled: boolean) {
     const { signal } = this.listening;
     for (const name of wakingEvents) document.addEventListener(name, () => this.wake(), { signal, capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.hush(); }, { signal });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.rest(); else if (this.context) this.wake(); }, { signal });
   }
 
   send(message: SoundMessage) { if (this.isEnabled && !this.isMuffled && this.context?.state === 'running') this.node?.port.postMessage(message); }
@@ -28,15 +28,19 @@ export class Speaker {
 
   dispose() { this.listening.abort(); void this.context?.close(); }
 
+  private rest() { this.hush(); void this.context?.suspend().catch(() => {}); }
+
   private wake() {
     if (!this.isEnabled) return;
     if (!this.context) {
       allowPlaybackOnSilent();
       this.context = new AudioContext({ latencyHint: 'interactive' });
-      void this.build(this.context).catch(error => console.error(error));
+      void this.build(this.context).catch(error => { console.error(error); this.startAfresh(); });
     }
     if (this.context.state !== 'running') void this.context.resume().catch(() => {});
   }
+
+  private startAfresh() { void this.context?.close().catch(() => {}); this.context = this.gain = this.node = null; }
 
   private async build(context: AudioContext) {
     await context.audioWorklet.addModule(workletUrl);
