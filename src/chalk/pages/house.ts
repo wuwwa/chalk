@@ -1,5 +1,5 @@
 import type { Pair } from '../layout';
-import { beyond, closed, corners, curve, dot, leaf, loop, marks, moved, placed, puffs, ribbon, ring, solid, stacked, type Line, type Piece } from './drawing';
+import { closed, corners, curve, dot, leaf, loop, marks, moved, placed, puffs, ribbon, ring, solid, stacked, type Line, type Piece } from './drawing';
 
 const ground = -2.38;
 const rectangle = (left: number, low: number, right: number, high: number) => closed([left, low], [left, high], [right, high], [right, low]);
@@ -20,13 +20,16 @@ function roof(): Piece[] {
   return [solid(edge, course(1.84, 2.88), course(1.16, 2.52)), solid(ring([0, 1.66], 0.42))];
 }
 
-const window = (x: number) => rectangle(x - 0.5, -0.62, x + 0.5, 0.4);
-const paned = (x: number) => solid(window(x), corners([x, -1], [x, 1]), corners([x - 1, -0.11], [x + 1, -0.11]));
+const window = (x: number) => rectangle(x - 0.5, -0.78, x + 0.5, 0.4);
+const paned = (x: number) => solid(window(x), corners([x, -1], [x, 1]), corners([x - 1, -0.19], [x + 1, -0.19]));
 
-function tailAtWindow(x: number): Piece[] {
-  const rump = ring([x + 0.52, -0.14], 0.5), tail = curve([x + 0.2, -0.1], [x - 0.12, 0.02], [x - 0.24, -0.3], [x - 0.26, -0.8], [x - 0.24, -1.1]);
-  const tuft = loop([x - 0.24, -1.08], [x - 0.46, -1.4], [x - 0.36, -1.7], [x - 0.24, -1.8], [x - 0.12, -1.7], [x - 0.02, -1.4]);
-  return [solid(window(x), rump), marks(...beyond(tail, rump)), solid(tuft)];
+function childAtWindow(x: number): Piece[] {
+  const head = curve([0.02, -0.78], [0.02, -0.78], [0.0, -0.36], [-0.06, -0.04], [-0.3, 0.14], [-0.62, 0.0], [-0.94, -0.16], [-1.14, -0.36], [-1.02, -0.56], [-0.74, -0.56], [-0.5, -0.46], [-0.54, -0.78], [-0.54, -0.78], [0.02, -0.78]);
+  const child = [
+    marks(...[-0.12, -0.34].flatMap(foot => [corners([foot, 0.06], [foot, 0.24]), ...dot([foot, 0.24], 0.07)])),
+    leaf(curve([-0.06, -0.16], [0.18, -0.09], [0.42, -0.2]), 0.17), solid(head), marks(...dot([-0.42, -0.12], 0.07), ...dot([-0.92, -0.34], 0.045)),
+  ];
+  return [solid(window(x)), ...moved(child, { at: [x, 0] })];
 }
 
 function doorway(): Piece {
@@ -51,7 +54,7 @@ const sun = marks(ring([-1.7, 3.5], 0.46), ...Array.from({ length: 9 }, (_, ray)
 export function house(): Line[] {
   return stacked([
     sun, ...tree(-5.1, 1.4), ...tree(4.4, 1), ...tree(5.75, 1.1), marks(corners([-6.8, ground], [6.8, ground])), ...giraffe(), ...chimney,
-    solid(rectangle(-1.72, ground, 1.72, 0.8)), ...roof(), ...tailAtWindow(-1.04), paned(1.04), doorway(),
+    solid(rectangle(-1.72, ground, 1.72, 0.8)), ...roof(), ...childAtWindow(-1.04), paned(1.04), doorway(),
     ...tulip(-2.24, 0.8), ...tulip(2.16, 0.56),
   ]);
 }

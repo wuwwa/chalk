@@ -1,48 +1,50 @@
 import type { Pair } from '../layout';
-import { arc, closed, curve, dot, loop, marks, moved, placed, puffs, ring, solid, stacked, star, type Line, type Piece } from './drawing';
+import { arc, closed, curve, dot, marks, moved, placed, puffs, ribbon, ring, solid, stacked, star, type Line, type Piece } from './drawing';
 
-const head = curve(
-  [0.3, 2.76], [-0.2, 2.7], [-0.66, 2.36], [-1.06, 1.7], [-1.5, 1.0], [-2.0, 0.44], [-2.3, -0.02], [-2.16, -0.46], [-1.7, -0.62], [-1.24, -0.46], [-0.8, -0.2], [-0.2, -0.24], [-0.2, -0.24], [-0.3, -0.9], [-0.56, -1.6], [-0.9, -2.3], [-0.9, -2.3],
-  [1.4, -2.3], [1.4, -2.3], [1.7, 0], [1.2, 1.8], [0.3, 2.76],
+const outline = curve(
+  [-0.95, -0.5], [-0.95, -0.5], [-1.12, 0.1], [-0.98, 0.7], [-0.86, 1.2], [-0.86, 1.2], [-1.2, 1.18], [-1.7, 0.96], [-2.2, 1.0], [-2.44, 1.4], [-2.16, 1.86], [-1.56, 2.3], [-1.24, 2.8], [-0.8, 3.06], [-0.3, 3.04],
+  [0.06, 2.7], [0.28, 2.1], [0.36, 1.4], [0.7, 0.98], [1.2, 0.94], [1.66, 0.76], [1.92, 0.3], [1.86, -0.3], [1.5, -0.7], [0.6, -0.78], [-0.4, -0.76], [-0.95, -0.5],
 );
 
-function hornWithDonut(): Piece[] {
-  const middle: Pair = [-0.94, 3.38], turn = 0.52, tilted = (line: Line) => placed(line, { at: middle, turn });
-  const drip = tilted(curve([-1, 0.1], [-0.62, -0.04], [-0.4, -0.2], [-0.18, 0], [0.08, -0.26], [0.32, -0.04], [0.56, -0.18], [1, 0.1]));
-  return [
-    solid(closed([-0.9, 2.0], [-1.14, 3.3], [-0.56, 3.6], [0.14, 2.7])),
-    solid(tilted(arc([0, 0], [0.84, 0.56])), drip),
-    solid(tilted([...arc([0, 0.2], [0.21, 0.08], Math.PI, Math.PI * 2), [0, 1.02], [-0.21, 0.2]])),
-    marks(...([[-0.5, 0.2], [0.42, 0.34], [0.52, 0.06]] as Pair[]).flatMap(at => dot(tilted([at])[0], 0.05))),
-  ];
+function horn(): Piece {
+  const edge = closed([-1.3, 2.5], [-1.4, 4.28], [-0.36, 2.9]);
+  return solid(edge, curve([-1.6, 3.06], [-1.0, 3.12], [-0.4, 3.4]), curve([-1.6, 3.46], [-1.1, 3.54], [-0.6, 3.8]));
 }
 
-function lock(index: number): Piece {
-  const at: Pair = [index * 0.06, -index * 0.98];
-  const start: Pair = [index ? 0.74 : 0.24, 2.8];
-  const edge = curve(start, start, [0.86, 2.94], [1.42, 2.62], [1.86, 2.28], [2.36, 2.5], [2.36, 2.5], [2.24, 1.92], [1.8, 1.5], [1.26, 1.44], [0.8, 1.76], [0.8, 1.76], start);
-  return solid(placed(edge, { at }), placed(curve([0.3, 2.36], [0.9, 2.3], [1.4, 1.98], [1.86, 1.9], [2.36, 2.5]), { at }));
+function boot(x: number, sole: number): Piece[] {
+  const at: Pair = [x, sole], foot = curve([-0.27, 0.8], [-0.27, 0.8], [-0.27, 0.5], [-0.44, 0.42], [-0.56, 0.22], [-0.5, 0], [-0.5, 0], [0.28, 0], [0.28, 0], [0.27, 0.8], [0.27, 0.8], [-0.27, 0.8]);
+  return moved([solid(foot), solid(closed([-0.36, 0.7], [-0.36, 1.04], [0.36, 1.04], [0.36, 0.7]))], { at });
 }
 
-function face(): Piece[] {
-  return [
-    solid(head, curve([-1.7, 1.2], [-1.3, 0.6], [-1.2, 0.0], [-1.4, -0.8])),
-    solid(ring([-0.46, 0.44], 0.25)),
-    solid(loop([-0.96, 1.4], [-0.7, 1.74], [-0.42, 1.5], [-0.44, 1.1], [-0.76, 1.0])),
-    marks(...dot([-0.76, 1.5], 0.14), ...dot([-1.94, 0.08], 0.06), arc([-1.74, -0.2], [0.26, 0.14], Math.PI * 1.1, Math.PI * 1.95)),
-    solid(curve([-0.16, 2.72], [-0.16, 2.72], [-0.34, 2.3], [-0.24, 1.9], [0.1, 1.5], [0.1, 1.5], [0.2, 2.0], [0.5, 2.5], [0.5, 2.5], [-0.16, 2.72])),
-    solid(curve([0.02, 2.5], [0.02, 2.5], [0.06, 3.1], [0.5, 3.6], [0.5, 3.6], [0.78, 3.0], [0.62, 2.4], [0.62, 2.4], [0.02, 2.5])),
-  ];
+const leg = (x: number): Piece => solid(closed([x - 0.25, -0.4], [x - 0.25, -1.6], [x + 0.25, -1.6], [x + 0.25, -0.4]));
+const liftedLeg = ribbon(curve([-0.6, -0.4], [-1.3, -0.36], [-1.7, -0.56], [-1.78, -1.0]), share => 0.27 * Math.sqrt(1 - Math.max(0, 1 - share / 0.16) ** 2));
+
+const tail = solid(curve([1.7, 0.6], [1.7, 0.6], [2.06, 1.0], [2.48, 0.84], [2.58, 0.2], [2.36, -0.4], [2.6, -1.1], [2.6, -1.1], [2.02, -0.94], [1.76, -0.3], [1.7, 0.2], [1.7, 0.6], [1.7, 0.6]));
+
+function lock(at: Pair, grow: number): Piece {
+  const edge = curve([0, 0], [0, 0], [0.5, 0.16], [0.96, -0.08], [1.3, -0.24], [1.66, -0.04], [1.66, -0.04], [1.56, -0.56], [1.1, -0.96], [0.5, -1.0], [0.1, -0.8], [0.1, -0.8], [0, 0]);
+  return solid(placed(edge, { at, grow }));
 }
 
+const mane = [lock([0.16, 1.7], 0.82), lock([0.02, 2.42], 0.92), lock([-0.3, 3.1], 1)];
+const forelock = solid(curve([-0.3, 3.16], [-0.3, 3.16], [-0.86, 3.12], [-1.1, 2.72], [-1.02, 2.3], [-1.02, 2.3], [-0.7, 2.5], [-0.34, 2.76], [-0.3, 3.16], [-0.3, 3.16]));
+const ear = solid(curve([-0.42, 2.9], [-0.42, 2.9], [-0.4, 3.4], [-0.1, 3.76], [-0.1, 3.76], [0.16, 3.36], [0.1, 2.9], [0.1, 2.9], [-0.42, 2.9]));
+
+const face = [
+  marks(...dot([-1.22, 1.98], 0.13), ...dot([-2.1, 1.54], 0.05), arc([-1.96, 1.28], [0.22, 0.12], Math.PI * 1.1, Math.PI * 1.95)),
+  solid(ring([-0.68, 1.62], 0.24)),
+];
+
+const drop = (at: Pair, turn: number) => moved([solid(curve([0, 0.36], [0, 0.36], [-0.2, 0], [0, -0.2], [0.2, 0], [0, 0.36], [0, 0.36]))], { at, turn });
 const cloud = closed(...puffs(0.34, [-1.0, -0.4], [-0.86, 0.02], [-0.3, 0.3], [0.4, 0.2], [0.86, -0.04], [1.0, -0.4]));
+const puddle = solid(arc([0.42, -2.12], [2.06, 0.3]));
+const sparkle = (at: Pair, grow: number, turn: number) => moved([solid(star(5, 0.5))], { at, grow, turn });
 
 export function unicorn(): Line[] {
   return stacked([
-    ...hornWithDonut(), ...face(), ...[3, 2, 1, 0].map(lock),
-    ...moved([solid(cloud)], { at: [0.4, -2.0] }), ...moved([solid(cloud)], { at: [-1.4, -2.03], grow: 0.92 }), ...moved([solid(cloud)], { at: [1.76, -2.11], grow: 0.72 }),
-    ...moved([solid(star(5, 0.5))], { at: [-2.06, 2.4], grow: 0.4, turn: 0.2 }), ...moved([solid(star(5, 0.5))], { at: [1.9, 3.66], grow: 0.46, turn: -0.2 }),
-    ...moved([solid(star(5, 0.5))], { at: [-4.6, 3.0], grow: 0.7 }), ...moved([solid(star(5, 0.5))], { at: [4.8, 2.2], grow: 0.8, turn: 0.3 }),
-    ...moved([solid(cloud)], { at: [-5.2, -0.4], grow: 1.2 }), ...moved([solid(cloud)], { at: [5.2, -1.4], grow: 1.3 }),
+    puddle, tail, leg(0.44), ...boot(0.44, -2.15), leg(1.42), ...boot(1.42, -2.18), leg(-0.54), ...boot(-0.54, -2.18),
+    solid(outline, curve([-1.76, 2.4], [-1.6, 1.8], [-1.62, 1.3], [-1.78, 0.8])), ...face, liftedLeg, ...boot(-1.78, -1.66), horn(), ear, ...mane, forelock,
+    ...drop([-2.24, -2.22], 0.3), ...moved([solid(cloud)], { at: [1.66, 3.72], grow: 0.86 }), ...drop([2.02, 2.7], 0),
+    ...sparkle([-4.6, 3.0], 0.7, 0), ...sparkle([4.8, 2.2], 0.8, 0.3), ...moved([solid(cloud)], { at: [-5.2, -0.4], grow: 1.2 }), ...moved([solid(cloud)], { at: [5.2, -1.4], grow: 1.3 }),
   ]);
 }
