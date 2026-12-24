@@ -120,8 +120,8 @@ for (int i = 0; i < count; i++) {
         float rim = d / (radius * (1.0 + 0.07 * lumps)) + 0.13 * (grain - 0.5) + 0.08 * (noise(p * 40.0) - 0.5);
         float within = 1.0 - smoothstep(0.86, 1.0, rim);
         float drag = noise(vec2(side * 9.0 + 3.0, along * 0.9)) * 0.55 + noise(vec2(side * 21.0, along * 2.6 + 7.0)) * 0.45;
-        float bed = 0.36 * grain + 0.14 * noise(p * 34.0) + 0.50 * drag;
-        dense = within * mix(0.24, 0.90, smoothstep(bed - 0.26, bed + 0.26, press * 0.66 - 0.12 * smoothstep(0.55, 1.0, rim)));
+        float bed = 0.44 * grain + 0.14 * noise(p * 34.0) + 0.42 * drag;
+        dense = within * mix(0.14, 0.84, smoothstep(bed - 0.21, bed + 0.21, press * 0.60 - 0.12 * smoothstep(0.55, 1.0, rim)));
         strand = drag;
     }
     if (silk > 0.0) {

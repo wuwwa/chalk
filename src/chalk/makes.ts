@@ -14,7 +14,7 @@ const smooth: Substance = { kind: 'smooth', length: 0.8, radius: 0.112, mark: 0.
 
 const white: Place = [0.88, 0.87, 0.83], cream: Place = [0.97, 0.955, 0.90], yellow: Place = [0.90, 0.70, 0.22], orange: Place = [0.90, 0.46, 0.15], red: Place = [0.86, 0.33, 0.30];
 const green: Place = [0.36, 0.62, 0.30], blue: Place = [0.27, 0.52, 0.78], purple: Place = [0.40, 0.24, 0.88];
-const rich = { yellow: [0.97, 0.76, 0.19], orange: [0.93, 0.42, 0.08], red: [0.84, 0.21, 0.19], green: [0.20, 0.57, 0.27], blue: [0.13, 0.40, 0.88], purple: [0.33, 0.14, 0.88], brown: [0.27, 0.155, 0.095] } satisfies Record<string, Place>;
+const rich = { yellow: [0.97, 0.76, 0.19], orange: [0.93, 0.42, 0.08], red: [0.80, 0.15, 0.16], green: [0.33, 0.66, 0.27], blue: [0.20, 0.51, 0.92], purple: [0.36, 0.14, 0.74], brown: [0.40, 0.21, 0.11] } satisfies Record<string, Place>;
 
 const make = (name: string, substance: Substance, colour: Place, more: Partial<ChalkMake> = {}): ChalkMake => ({ name, ...substance, colour, tilts: false, kin: null, ...more });
 const former = (name: string, substance: Substance, colour: Place, kin: number) => make(name, substance, colour, { tilts: true, kin });

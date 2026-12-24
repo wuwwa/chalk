@@ -10,7 +10,7 @@ uniform vec4 day, feltPlace, feltHalves;
 uniform vec4 stickEnds[${2 * mostHeld}], lyingEnds[${2 * mostSticks}], lyingFelts[${mostErasers}], lyingHalves;
 uniform vec2 lyingCount;
 uniform vec3 eyePlace;
-uniform float silk, felt, load, roll;
+uniform float silk, felt, load, roll, evenly;
 uniform vec4 outlineBox;
 uniform sampler2D outline, live, ground, planks, shadows;
 in vec3 worldPlace, worldNormal, viewPlace;
@@ -46,8 +46,16 @@ float ck_window(vec2 q, float time) {
     spill *= 0.055 * (1.0 - smoothstep(1.4, 4.4, v));
     return (light * 0.96 + spill) * (1.06 - 0.055 * clamp(q.x, -2.5, 5.0) - 0.035 * clamp(q.y, -5.0, 5.0));
 }
+float ck_atBoard(vec3 p) {
+    return smoothstep(11.7, 11.2, abs(p.x)) * smoothstep(${glsl(layout.ledgeTop - 0.5)}, ${glsl(layout.ledgeTop - 0.3)}, p.y) * smoothstep(5.7, 5.2, p.y) * smoothstep(2.6, 1.2, p.z);
+}
+float ck_evenness(vec3 p) { return evenly > 0.0 ? evenly * ck_atBoard(p) : 0.0; }
+float ck_daylight(vec3 p) { return 0.40 * (1.0 - 0.45 * smoothstep(2.0, 11.0, length((p.xy - vec2(-1.5, 1.6)) * vec2(0.85, 1.25)))); }
+vec3 ck_glow(vec3 p) { return mix(ck_sunlight, vec3(1.62, 1.36, 0.98), ck_evenness(p)); }
 float ck_sun(vec3 p, float time) {
-    return ck_window(p.xy + p.z * ck_shift, time) * (1.0 + 0.05 * sin(time * 0.21) + 0.03 * sin(time * 0.47 + 2.0));
+    float swell = 1.0 + 0.05 * sin(time * 0.21) + 0.03 * sin(time * 0.47 + 2.0), calm = ck_evenness(p);
+    float window = calm < 1.0 ? ck_window(p.xy + p.z * ck_shift, time) : 0.0;
+    return mix(window * swell, ck_daylight(p), calm);
 }
 float ck_stickShade(vec3 p, vec4 tip, vec4 butt) {
     if (tip.w <= 0.0) return 1.0;
@@ -111,7 +119,8 @@ float time = day.x;
 vec2 lens = ck_lens(viewPlace, day.w);
 `;
 
-const board = `float light = ck_sun(p, time) * ck_casters(p);
+const board = `vec3 glow = ck_glow(p);
+float light = ck_sun(p, time) * ck_casters(p);
 float over = clamp((p.y - ${glsl(layout.boardTop - layout.roller)}) / ${glsl(layout.roller)}, 0.0, 1.0), lean = asin(over);
 float along = p.y + roll + ${glsl(layout.roller)} * (lean - over);
 vec2 size = vec2(22.0, ${glsl(layout.loop)}), half1 = vec2(1.0, 2.0);
@@ -141,18 +150,18 @@ vec3 slate = vec3(0.0465, 0.0530, 0.0460) * (0.78 + 0.34 * dirt.g) * (0.95 + 0.1
 float film = smoothstep(0.30, 0.74, dirt.b);
 float greyest = smoothstep(-5.5, -9.5, p.x) * 0.030 + 0.016 * smoothstep(3.2, 0.5, abs(p.x));
 slate = mix(slate, vec3(0.50, 0.47, 0.39), 0.003 + 0.6 * greyest + 0.060 * film + 0.055 * dirt.a);
-vec3 slateLit = slate * (ck_shade * 0.92 + ck_sunlight * light * (1.0 + 0.06 * bump) * (1.0 - 0.35 * saturate(ahead - chalk.a)));
+vec3 slateLit = slate * (ck_shade * 0.92 + glow * light * (1.0 - 0.45 * ck_evenness(p)) * (1.0 + 0.06 * bump) * (1.0 - 0.35 * saturate(ahead - chalk.a)));
 float cover = saturate(chalk.a);
 cover = saturate(cover + (fine - 0.5) * 3.2 * cover * (1.0 - cover));
 vec3 powder = chalk.rgb / max(chalk.a, 0.0001) * (0.90 + 0.20 * fine);
 float brightest = max(powder.r, max(powder.g, powder.b)), vivid = 1.0 - min(powder.r, min(powder.g, powder.b)) / max(brightest, 0.001);
 float tilt = (behind - ahead) * (1.0 - lined);
-vec3 powderLit = powder * (ck_shade * (mix(1.35, 3.1, smoothstep(0.25, 0.75, cover)) + 0.7 * vivid) + ck_sunlight * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
+vec3 powderLit = powder * (ck_shade * (mix(1.35, 3.1, smoothstep(0.25, 0.75, cover)) + 0.7 * vivid) + glow * light * clamp(0.80 + 0.55 * tilt, 0.42, 1.15));
 vec3 lit = mix(slateLit, powderLit, cover);
 float joint = along - 5.0 - ${glsl(layout.section)} * round((along - 5.0) / ${glsl(layout.section)}) + 0.006 * (ck_noise(vec2(p.x * 2.6, 5.0)) - 0.5);
 float fold = smoothstep(0.075 + wide, 0.070, abs(joint));
 float lip = smoothstep(0.009 + wide, 0.003, abs(joint - 0.066)), foot = smoothstep(-0.125 - wide, -0.075, joint) * step(joint, 0.0);
-vec3 band = vec3(0.030, 0.029, 0.024) * (0.8 + 0.5 * fine) * (ck_shade * 1.3 + ck_sunlight * light);
+vec3 band = vec3(0.030, 0.029, 0.024) * (0.8 + 0.5 * fine) * (ck_shade * 1.3 + glow * light);
 band *= 1.0 + 0.35 * smoothstep(-0.07, 0.07, joint) + 1.1 * lip;
 band = mix(band, powderLit * 0.85, min(1.0, 0.75 * cover + 0.16 * lip * smoothstep(0.45, 0.8, ck_noise(vec2(p.x * 9.0, 2.0)))));
 lit *= 1.0 - 0.45 * foot * (1.0 - fold);
@@ -163,13 +172,14 @@ if (side > 0.0) {
     vec2 with = abs(p.x) > 11.0 ? p.xy : p.yx;
     float grain = ck_noise(vec2(with.x * 30.0, with.y * 1.4)) * 0.6 + ck_noise(vec2(with.x * 90.0, with.y * 4.0)) * 0.4;
     vec3 wood = mix(vec3(0.098, 0.047, 0.021), vec3(0.190, 0.100, 0.046), grain);
-    lit = wood * (0.75 + 0.5 * smoothstep(0.0, 0.05, side) * smoothstep(0.3, 0.25, side)) * (ck_shade * 0.8 + ck_sunlight * light);
+    lit = wood * (0.75 + 0.5 * smoothstep(0.0, 0.05, side) * smoothstep(0.3, 0.25, side)) * (ck_shade * 0.8 + glow * light);
 }
 float hollow = 1.0 - 0.45 * exp(-max(p.y + 2.95, 0.0) * 7.0) * smoothstep(11.3, 11.2, abs(p.x));
 painted = vec4(ck_finish(lit * hollow, lens), 1.0);
 `;
 
-const ledge = `float light = ck_sun(p, time) * ck_casters(p + n * 0.004);
+const ledge = `vec3 glow = ck_glow(p);
+float light = ck_sun(p, time) * ck_casters(p + n * 0.004);
 float grain = ck_noise(vec2(p.x * 1.6, (p.y + p.z) * 34.0)) * 0.55 + ck_noise(vec2(p.x * 5.0, (p.y + p.z) * 110.0)) * 0.45;
 vec3 wood = mix(vec3(0.108, 0.051, 0.022), vec3(0.225, 0.120, 0.055), grain);
 wood *= 0.86 + 0.22 * ck_noise(p.xz * 2.3);
@@ -186,7 +196,7 @@ wood = mix(wood, vec3(0.80, 0.78, 0.70), saturate(dust + speck));
 float facing = max(dot(n, ck_toSun), 0.0);
 float raking = mix(facing * 1.5, 0.62, top);
 float rim = smoothstep(0.35, 0.8, n.y) * (1.0 - top) + smoothstep(0.35, 0.8, n.y) * smoothstep(0.52, 0.60, p.z);
-vec3 lit = wood * (ck_shade * (0.75 + 0.6 * top) + ck_sunlight * light * (raking + 0.35 * rim));
+vec3 lit = wood * (ck_shade * (0.75 + 0.6 * top) + glow * light * (raking + 0.35 * rim));
 float corner = mix(1.0, 0.45 + 0.55 * smoothstep(0.0, 0.22, p.z), top);
 painted = vec4(ck_finish(lit * corner, lens), 1.0);
 `;
@@ -205,6 +215,7 @@ chalk = mix(chalk, chalk * 1.08 + 0.02, worn) * (1.0 - 0.10 * cap);
 float bare = max(smoothstep(0.075, 0.060, skin.y + 0.012 * ck_noise(around * 5.0)) * (1.0 - cap), cap);
 float coat = silk * (1.0 - bare);
 chalk = mix(chalk, tint.rgb * (0.95 + 0.05 * pit) * (1.0 - 0.16 * bare * (1.0 - cap)), silk);
+vec3 glow = ck_glow(p);
 float light = ck_sun(p, time) * ck_blockShade(p + n * 0.02, feltPlace, feltHalves);
 for (int i = 0; i < int(lyingCount.y); i++) if (abs(p.x - lyingFelts[i].x) < ${glsl(shadowReach + 0.5)}) light *= ck_blockShade(p + n * 0.02, lyingFelts[i], lyingHalves);
 float facing = dot(n, ck_toSun);
@@ -213,15 +224,16 @@ vec3 bounce = vec3(0.13, 0.125, 0.075) * saturate(-n.z * 0.8 + 0.25) * light;
 float above = 0.72 + 0.38 * n.y + 0.25 * n.z;
 float edge = pow(1.0 - saturate(dot(n, v)), 3.0);
 float near = smoothstep(0.0, 0.14, p.z);
-vec3 lit = chalk * (ck_shade * 1.55 * above * (0.55 + 0.45 * near) + ck_sunlight * light * max(wrap, 0.30 * cap) + bounce) + ck_sunlight * light * edge * 0.05;
+vec3 lit = chalk * (ck_shade * 1.55 * above * (0.55 + 0.45 * near) + glow * light * max(wrap, 0.30 * cap) + bounce) + glow * light * edge * 0.05;
 vec3 halfway = normalize(ck_toSun + v);
 float shine = pow(saturate(dot(n, halfway)), 70.0) * 1.9 + pow(saturate(dot(n, halfway)), 14.0) * 0.20;
 float sky = smoothstep(0.80, 0.90, n.y) * 0.34 + edge * 0.30;
-lit += coat * (ck_sunlight * light * shine + ck_shade * sky * 2.2);
+lit += coat * (glow * light * shine + ck_shade * sky * 2.2);
 painted = vec4(ck_finish(lit, lens), 1.0);
 `;
 
 const eraser = `vec2 skin = skinPlace;
+vec3 glow = ck_glow(p);
 float light = ck_sun(p, time);
 float facing = dot(n, ck_toSun);
 vec3 cloth = vec3(0.060, 0.056, 0.052);
@@ -233,7 +245,7 @@ vec3 block = mix(vec3(0.27, 0.135, 0.058), vec3(0.50, 0.29, 0.135), grain);
 float smudge = smoothstep(0.50, 0.86, ck_noise(skin * vec2(4.0, 3.0) + 1.0) * 0.7 + ck_noise(skin * vec2(34.0, 22.0)) * 0.3);
 block = mix(block, vec3(0.72, 0.70, 0.62), 0.34 * smudge);
 vec3 body = mix(block, cloth, felt);
-vec3 lit = body * (ck_shade * (0.95 + 0.4 * n.y + 0.3 * n.z) + ck_sunlight * light * (max(facing, 0.0) * 0.92 + 0.10));
+vec3 lit = body * (ck_shade * (0.95 + 0.4 * n.y + 0.3 * n.z) + glow * light * (max(facing, 0.0) * 0.92 + 0.10));
 painted = vec4(ck_finish(lit, lens), 1.0);
 `;
 
@@ -249,7 +261,7 @@ at.y *= 1.0 + 0.5 * smoothstep(-0.2, -1.0, at.x) + 0.4 * odd.y;
 float rough = ck_noise(at * 1.9 + seed * 5.1);
 float cover = (1.0 - smoothstep(0.18, 0.66, dot(at, at) + 1.0 * (rough - 0.4))) * tint.a * (0.25 + 0.75 * odd.y);
 if (cover < 0.004) discard;
-vec3 lit = tint.rgb * (ck_shade * 0.85 + ck_sunlight * ck_sun(p, time) * 1.20);
+vec3 lit = tint.rgb * (ck_shade * 0.85 + ck_glow(p) * ck_sun(p, time) * 1.20);
 painted = vec4(ck_finish(lit, lens) * cover, cover);
 `;
 
@@ -267,7 +279,7 @@ float r2 = dot(at, at);
 float lobed = r2 * (0.8 + 1.6 * ck_noise(at * 1.5 + seed * 3.1));
 float cover = smoothstep(1.0, 0.15, lobed) * smoothstep(1.0, 0.7, r2) * smoothstep(0.30, 0.95, wisp) * tint.a * 0.75;
 if (cover < 0.002) discard;
-vec3 lit = tint.rgb * (ck_shade * 0.80 + ck_sunlight * ck_sun(p, time) * 1.15);
+vec3 lit = tint.rgb * (ck_shade * 0.80 + ck_glow(p) * ck_sun(p, time) * 1.15);
 painted = vec4(ck_finish(lit, lens) * cover, cover);
 `;
 

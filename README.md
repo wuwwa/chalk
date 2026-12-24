@@ -16,7 +16,7 @@ take it down again. The wall holds 14; when it is full, a tap swaps a slate with
 Your board is still there when you come back. Share it as a link and it writes itself out again on the other screen, stroke by
 stroke, with the sound.
 
-Color opens a chalk drawing to fill in: a balloon, a fish, an owl or a house. The outline stays put however much you color, rub
+Coloring opens a chalk drawing to fill in: a balloon, a fish, an owl or a house. The outline stays put however much you color, rub
 out or wipe. Next hangs it on the classroom wall and brings down another, and each one keeps your coloring until you come back.
 
 Everything is drawn in WebGL 2 and every sound is made live in an audio worklet. There are no image or sound files in the
@@ -36,7 +36,7 @@ scene and no runtime dependencies.
 | Rub out | Eraser | Right button | E or 0 |
 | Copy or save a picture | Picture | Picture | Command or Control C, S |
 | Take a note down | Tap its slate | Click its slate | Tab to the note, Enter |
-| Color a drawing | Color, then Next | Color, then Next | Tab to Color, Enter |
+| Color a drawing | Coloring, then Next | Coloring, then Next | Tab to Coloring, Enter |
 | Go to a drawing | Room, then tap its slate | Room, then click its slate | Tab to the drawing, Enter |
 | Keep the board | Keep | Keep | Tab to Keep, Enter |
 | See the room | Room, then Back | Room, then Back | Tab to Room, Enter; Escape comes back |

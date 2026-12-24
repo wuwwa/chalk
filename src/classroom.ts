@@ -10,7 +10,7 @@ import { nearestTurn, type Pair } from './chalk/layout';
 import type { Page } from './chalk/pages';
 import { boundsOf, type Stroke } from './chalk/strokes';
 import { ChalkVoice } from './chalk/voice';
-import { crossTo, type Crossing } from './crossing';
+import { crossTo, type Crossing, type Standing } from './crossing';
 import { drawingsBeside, nextAfter, shelfOf, slotOf, withFormerGreen, type Drawing } from './drawings';
 import { browserHaptics } from './haptics';
 import { Keeper, type Kept } from './keeper';
@@ -21,7 +21,7 @@ import { holdBoard } from './turn-taking';
 import type { Speaker } from './speaker';
 
 const slowest = 1 / 30, step = 1 / 60, sharpest = 2, plainRatio = 1, settledAfter = 6, reopenGap = 30_000, reopenedKey = 'chalk-reopened';
-const slateLead = 0.1, savingAtMost = 0.6, hurriedPace = 3, tilesPerFrame = 3, stepsToRest = 60;
+const savingAtMost = 0.6, crossingPace = 1.45, hurriedPace = 3, tilesPerFrame = 3, stepsToRest = 60;
 const wallTime = 2, faintWipe = 0.35, layingBudget = 12, shortScreen = 520;
 
 const freshId = () => `${Date.now()}-${Math.random()}`;
@@ -76,7 +76,7 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, page, c
     if (kept && keeper && !arriving) { chalk.view.openAt(kept.across, kept.roll); void bringBack(kept, keeper); }
     found = null;
     isReady = true;
-    resize(); if (page) chalk.view.openPage(page.low, page.high); if (arriving) void comeDown(arriving, crossing!.roll, kept);
+    resize(); if (page) chalk.view.openPage(page.low, page.high); if (arriving) void comeDown(arriving, crossing!, kept);
     board.warm(); stage.warm(); speaker.prepare();
     chalk.update(step); chalk.show(step);
     onOpen();
@@ -84,12 +84,11 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, page, c
 
   function hang({ slot, strokes }: Note) { if (slot !== null) { stage.showPrint(slot, printOf(strokes).print); stage.slates.hang(slot); } }
 
-  function hold(isHeld: boolean) { isCrossing = isMoving = isHeld; if (!isHeld) stage.slates.pace = 1; }
+  function hold(isHeld: boolean) { isCrossing = isMoving = isHeld; stage.slates.pace = isHeld ? crossingPace : 1; }
   function hurry() { if (isCrossing) { stage.slates.pace = hurriedPace; chalk.view.isHurried = true; } }
 
-  function standAtWall(roll: number) {
-    chalk.view.openAt(0, roll);
-    chalk.view.isCalm = true; lookAtWall(); chalk.view.isCalm = calmer.matches;
+  function standBack(at: Standing) {
+    chalk.view.stand(at);
     speaker.isMuffled = true;
     for (let left = stepsToRest; left > 0; left--) chalk.update(step);
     speaker.isMuffled = false;
@@ -97,16 +96,15 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, page, c
 
   function hideOutline() { if (board.outline) board.outline = { ...board.outline, box: [0, 0, 0, 0] }; }
 
-  async function comeDown(page: Page, roll: number, kept: Kept | null) {
+  async function comeDown(page: Page, at: Standing, kept: Kept | null) {
     const slot = slotOf(page), drawing = board.outline, strokes = kept?.strokes ?? [], { print, region } = printOf(strokes, page);
     hold(true); chalk.isCovered = chalk.isComingHome = true;
     hideOutline(); holdWhole(strokes);
     stage.showPrint(slot, print); stage.slates.hang(slot);
-    standAtWall(roll);
-    stage.slates.fall(slot, inRoom(region, nearestTurn(0, roll)));
-    await pause(slateLead);
+    standBack(at);
+    stage.slates.fall(slot, inRoom(region, nearestTurn(0, at.roll)));
     showBoard();
-    if (stage.slates.pace > 1) hurry();
+    if (stage.slates.pace > crossingPace) hurry();
     while (stage.slates.isFlying(slot) && !isStopped) await nextFrame();
     board.outline = drawing;
     if (kept && keeper) await bringBack(kept, keeper, true);
@@ -136,7 +134,7 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, page, c
     }
     if (isStopped) return;
     chalk.show(0);
-    crossTo(name, chalk.view.roll, chalk.heldChalk, canvas);
+    crossTo(name, chalk.view.standing, chalk.heldChalk, canvas);
   }
 
   async function goUp(page: Page, keeper: Keeper, saving: Promise<boolean>) {
@@ -147,9 +145,9 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, page, c
     if (!await saving) { stage.slates.takeAway(slot); return false; }
     keeper.stop(); clearBoard(); holdWhole(strokes); hideOutline();
     await nextFrame();
-    stage.slates.letGo(slot); lookAtWall();
-    if (stage.slates.pace > 1) hurry();
-    while ((stage.slates.isFlying(slot) || chalk.view.isTurning) && !isStopped) await nextFrame();
+    stage.slates.letGo(slot); chalk.view.stepBackTo(stage.slates.acrossOf(slot), canvas.clientHeight < shortScreen);
+    if (stage.slates.pace > crossingPace) hurry();
+    while (stage.slates.isFlying(slot) && !isStopped) await nextFrame();
     return true;
   }
 

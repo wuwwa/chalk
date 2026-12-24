@@ -97,14 +97,19 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
 
 ## Pages to color
 
-- Color opens a drawing on a board of its own (`src/chalk/pages.ts`), at `#balloon`, `#fish`, `#owl` or `#house`. The writing
-  board is untouched, and every page keeps its own coloring in its own database. Color goes back to the last page.
+- Coloring opens a drawing on a board of its own (`src/chalk/pages.ts`), at `#balloon`, `#fish`, `#owl` or `#house`. The writing
+  board is untouched, and every page keeps its own coloring in its own database. Coloring goes back to the last page.
 - The drawing is real smooth chalk, laid once at opening, lifted into its own texture (`outline` in `board.ts`) and shown over
   the coloring. Nothing the hand does reaches it, so it stays crisp under color, the eraser and Wipe.
 - The page at rest shows the whole drawing. Zooming out never ends crooked: what is out of place settles back by itself.
 - The view holds still while coloring, since a hand filling the edge of a shape is not a line heading that way.
 - The loop: color, press Next, and the drawing rises to the classroom wall as a slate while the next one comes down. The wall
   shows every page as you left it, and a tap on one goes to it. No score, no confetti, nothing is ever finished for you.
+- The walk to the next page takes about 1.8 seconds with nothing standing still: the view steps back only as far as the slate it
+  follows, and the next page takes over from exactly there (`standing` in `view.ts`).
+- The board and ledge have even, slightly warm light while coloring (`evenly` in `scene-shaders.ts`); the sun stays on the wall and
+  floor. Under window light one chalk looked like two colors, and all eight reviewers said so.
+- Soft colors are spread by lightness as well as hue, so red and green, or blue and purple, still differ for color-blind eyes.
 - Next goes to the nearest page without color. A second press or a touch hurries it. If saving fails, it stays on the page.
 - A slate shows 11.9 units across, so color at the far sides of a very wide window is not on it.
 - Everything needed for a page fits 5.2 by 7 units, the shape of an upright phone. What lies further out is a bonus for wide
@@ -127,9 +132,9 @@ Values another version can reuse. Lengths are in units of 15 cm; `press` runs fr
 
 - Press: 0.48 at an easy pace, 0.10 more when slow, up to 0.42 less between 3 and 26 units a second.
 - Speed never widens a mark. The same gesture covers the same area at any speed, within 4 percent for soft chalk.
-- Soft coverage: one pass fills between 24 and 90 percent of the grain, in streaks along the stroke, set by 0.56 + 0.62 press.
-  Going over it fills what is left of the grain and never spreads.
-- Color over color: a full pass of soft chalk replaces up to 78 percent of what is under it, thin 26 percent. The pass is counted
+- Soft coverage: one pass fills between 14 and 84 percent of the grain, in streaks along the stroke, set by 0.56 + 0.62 press.
+  Each further pass fills more of what is left and never spreads; it looks solid after three or four.
+- Color over color: a full pass of soft chalk replaces up to 53 percent of what is under it, thin 26 percent. The pass is counted
   by distance, one mark's width, not by time, so a fast hand and a slow hand mix the same.
 - Dust from dragging is capped at 620 grains and 11 puffs a second for plain chalk, less for the others by their share, and thrown
   no faster than 14 units a second. Crumbs come from pressing hard and slowly, not from speed.

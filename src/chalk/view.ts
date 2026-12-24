@@ -214,7 +214,10 @@ export class ChalkView {
   }
   private pageHeight(low: Pair, high: Pair) { return clamp((high[0] - low[0] + pageMargin * 2) / this.aspect, shortestPage, tallestPage); }
   openPage(low: Pair, high: Pair) { this.page = { low, high }; this.stopGlide(); this.away = null; this.arrive({ across: this.pageMiddle, height: this.homeHeight, roll: 0, age: 0 }); }
+  get standing() { return { across: this.centre[0], height: this.height, roll: this.roll }; }
+  stand(at: { across: number; height: number; roll: number }) { this.stopGlide(); this.away = null; this.arrive({ ...at, age: 0 }); }
   showWall(reach: number, isShort: boolean) { this.turn(0, clamp(reach * 2 / this.aspect, this.aspect < 1 || isShort ? tallWallHeight : wallHeight, this.tallest), this.roll); }
+  stepBackTo(across: number, isShort: boolean) { this.turn(across, Math.min(this.aspect < 1 || isShort ? tallWallHeight : wallHeight, this.tallest), this.roll); }
   comeTo([x]: Pair) { this.turn(x, this.homeHeight, this.roll); }
   openAt(x: number, roll: number) { this.centre = [x, this.level]; this.roll = roll; }
   showBoard() { this.comeTo(this.centre); }

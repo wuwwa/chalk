@@ -307,7 +307,7 @@ export class ChalkStage {
   private light(program: Program, { view, dust, time, eraser, held, lying, spareErasers }: Scene) {
     const shake: Place = [this.kick[0] * view.scale, this.kick[1] * view.scale, 0], eye = view.eye.map((part, axis) => part + shake[axis]) as Place;
     return program.use().sixteen('lens', this.lens(view.slope)).sixteen('sight', this.sight(eye, view.target.map((part, axis) => part + shake[axis]) as Place))
-      .three('eyePlace', eye).four('day', [time, view.height, dust.settled, view.openness]).four('feltPlace', eraser?.shadow.place ?? nowhere).four('feltHalves', eraser?.shadow.halves ?? nowhere)
+      .three('eyePlace', eye).one('evenly', this.board.outline ? 1 : 0).four('day', [time, view.height, dust.settled, view.openness]).four('feltPlace', eraser?.shadow.place ?? nowhere).four('feltHalves', eraser?.shadow.halves ?? nowhere)
       .four('stickEnds', Array.from({ length: mostHeld }, (_, index) => held[index] ? this.endsOf(held[index]) : [...nowhere, ...nowhere]).flat())
       .four('lyingEnds', this.lyingEnds).four('lyingFelts', this.lyingFelts).four('lyingHalves', spareErasers[0]?.shadow.halves ?? nowhere).two('lyingCount', lying.length, spareErasers.length);
   }

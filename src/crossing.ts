@@ -1,7 +1,8 @@
 const key = 'chalk-crossing', freshFor = 15_000, stillQuality = 0.9, sketchPixels = 200_000;
 
 interface Sketch { width: number; height: number; colours: string }
-export interface Crossing { to: string; roll: number; held: number; still: string; sketch: Sketch }
+export interface Standing { across: number; height: number; roll: number }
+export interface Crossing extends Standing { to: string; held: number; still: string; sketch: Sketch }
 
 const lettersOf = (bytes: Uint8Array) => { let letters = ''; for (let at = 0; at < bytes.length; at += 8192) letters += String.fromCharCode(...bytes.subarray(at, at + 8192)); return letters; };
 const bytesOf = (text: string) => Uint8Array.from(atob(text), letter => letter.charCodeAt(0));
@@ -28,9 +29,9 @@ function drawn({ width, height, colours }: Sketch) {
   return sheet;
 }
 
-export function crossTo(name: string, roll: number, held: number, canvas: HTMLCanvasElement) {
+export function crossTo(name: string, { across, height, roll }: Standing, held: number, canvas: HTMLCanvasElement) {
   try {
-    const still = canvas.toDataURL('image/jpeg', stillQuality), crossing: Crossing = { to: name, roll, held, still, sketch: sketchOf(canvas) };
+    const still = canvas.toDataURL('image/jpeg', stillQuality), crossing: Crossing = { to: name, across, height, roll, held, still, sketch: sketchOf(canvas) };
     sessionStorage.setItem(key, JSON.stringify({ ...crossing, at: Date.now() }));
   } catch { try { sessionStorage.removeItem(key); } catch {} }
   location.hash = name;
