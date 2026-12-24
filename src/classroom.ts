@@ -368,7 +368,7 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, page, c
   function hasOwnStrokes() { return chalk.log.strokes.length > given(); }
 
   function tellUndoable() {
-    const isNow = !reading && !isMoving && (hasOwnStrokes() || (!chalk.log.strokes.length && !!unwipe));
+    const isNow = !reading && !isMoving && !chalk.isWaitingToWrite && (hasOwnStrokes() || (!chalk.log.strokes.length && !!unwipe));
     if (isNow !== isUndoable) onUndoable(isUndoable = isNow);
   }
 
@@ -428,7 +428,8 @@ export function openClassroom({ canvas, cursor, buttons, speaker, isOwn, page, c
     const note = keeper?.note ?? null, fade = fadeFrom();
     isPictureHeld = true;
     clearBoard();
-    if (keeper) keeper.note = note;
+    holdWhole(strokes);
+    if (keeper) { keeper.note = note; void keeper.saveWriting(); }
     await lay(strokes);
     chalk.choose(held);
     isPictureHeld = false;
