@@ -10,6 +10,7 @@ import { finished } from './pages/drawing';
 import { fish } from './pages/fish';
 import { house } from './pages/house';
 import { owl } from './pages/owl';
+import { unicorn } from './pages/unicorn';
 
 export interface Page { name: string; low: Pair; high: Pair; lines: readonly Pair[][] }
 
@@ -21,7 +22,7 @@ function page(name: string, draw: () => Pair[][]): Page {
 }
 export const pages: readonly Page[] = [
   page('balloon', balloon), page('fish', fish), page('owl', owl), page('house', house),
-  page('dinosaur', dinosaur), page('digger', digger), page('cat', cat),
+  page('dinosaur', dinosaur), page('digger', digger), page('unicorn', unicorn), page('cat', cat),
 ];
 
 const unsteady = ([x, y]: Pair): Pair => [x + wobble * Math.sin(y * 3.1 + x), y + wobble * Math.sin(x * 2.7 + y * 1.7)];
