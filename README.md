@@ -5,7 +5,8 @@ A sunlit blackboard to write on, in the browser.
 ![A sunlit blackboard with a line of chalk loops](public/share.jpg)
 
 Slow lines are dense, fast ones show the grain of the board. Pound one spot and the stick snaps. The eraser smears before
-it cleans. Step back and the board is on the wall of a classroom.
+it cleans. The ledge is full of chalk: plain sticks to write with, soft fat ones to fill with, thin hard ones for fine lines, and
+smooth white. Step back and the board is on the wall of a classroom.
 
 It is a roller board: pull it up for more room, and it comes round again.
 
@@ -16,7 +17,7 @@ Your board is still there when you come back. Share it as a link and it writes i
 stroke, with the sound.
 
 Color opens a chalk drawing to fill in: a balloon, a fish, an owl or a house. The outline stays put however much you color, rub
-out or wipe, and each one keeps your coloring until you come back.
+out or wipe. Next hangs it on the classroom wall and brings down another, and each one keeps your coloring until you come back.
 
 Everything is drawn in WebGL 2 and every sound is made live in an audio worklet. There are no image or sound files in the
 scene and no runtime dependencies.
@@ -26,16 +27,19 @@ scene and no runtime dependencies.
 | | Touch | Mouse | Keyboard |
 | --- | --- | --- | --- |
 | Draw | Drag | Drag | Arrows, hold Space |
-| Change tool | Tap the ledge | Click the ledge | 1 to 6, E for the eraser and back |
+| Change tool | Tap it on the ledge | Click it on the ledge | 1 to 9, E or 0 for the eraser and back |
+| Look along the ledge | Swipe along it | Trackpad scroll, or Shift and wheel | |
 | Pull the board | Two fingers, or drag below the ledge | Wheel, middle button, Space and drag, or drag below the ledge | Page Up and Page Down |
 | Travel | Two fingers | Trackpad scroll, or Shift and wheel | Arrows past the edge |
 | Undo | Two-finger tap, or button, hold for more | Button, hold for more | Command or Control Z |
 | Redo | Three-finger tap | | Shift and Command or Control Z |
-| Rub out | Eraser | Right button | 6 |
+| Rub out | Eraser | Right button | E or 0 |
 | Copy or save a picture | Picture | Picture | Command or Control C, S |
 | Take a note down | Tap its slate | Click its slate | Tab to the note, Enter |
 | Color a drawing | Color, then Next | Color, then Next | Tab to Color, Enter |
-| Keep, or see the wall | Button | Button | Tab to Keep, Enter; Escape comes back |
+| Go to a drawing | Room, then tap its slate | Room, then click its slate | Tab to the drawing, Enter |
+| Keep the board | Keep | Keep | Tab to Keep, Enter |
+| See the room | Room, then Back | Room, then Back | Tab to Room, Enter; Escape comes back |
 | Zoom | Pinch | Control and wheel, or pinch on a trackpad | + and - |
 
 ## Run it

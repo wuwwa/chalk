@@ -14,6 +14,8 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - `src/letter.ts`, `src/reading.ts`: a board packed into a link, and the hand that writes it out again.
 - `src/chalk/chalk.ts`: the hand. Which tool is held, and what each stroke does to the board, dust, sound and view.
 - `src/chalk/board.ts`, `board-shaders.ts`: the board's surface, kept as textures and painted patch by patch.
+- `src/chalk/makes.ts`: every chalk there is, and what sets each apart. `src/chalk/tray.ts`: where they lie on the ledge.
+- `src/drawings.ts`, `src/crossing.ts`: the coloring pages as slates on the wall, and the walk from one to the next.
 - `src/chalk/stage.ts`, `scene-shaders.ts`, `room-*.ts`: everything seen.
 - `src/chalk/voice.ts` decides what should be heard; `board-voice.ts` makes it, inside `voice.worklet.ts`.
 - `src/chalk/lesson.ts`, `glyphs.ts`: the old lesson, written once at opening and then wiped down to ghosts.
@@ -45,8 +47,9 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - Writing always wins: near the ledge only a press on a tool takes it, and the joint never grabs.
 - Zoomed in, the ledge shrinks to a strip and the hand gets lighter, so small writing has room and stays open.
 - Zoomed out to the room, the chalk in hand lies on the ledge.
-- The camera moves sideways only when a stroke heads that way, never because a line begins at the margin. Pulling the board
-  up after the view drifted returns it to the start of the line, so lines on a phone stay under one another.
+- The camera moves sideways only when a stroke, or a run of strokes in one line, heads that way, never because of a lone mark
+  near the side. Pulling the board up after the view drifted returns it to the start of the line, so lines on a phone stay
+  under one another.
 - The page claims touches (`touchstart`), or phones hold back the first 15 pixels and small loops vanish.
 - The eraser smears and leaves ghosts. A clean wipe loses the look.
 - Low amber sun, cool shade. Full chalk is lit three times brighter than the shade around it (`powderLit` in
@@ -55,8 +58,15 @@ Protect four things: the low sunlight, the slightly messy board, the sound, and 
 - Pressure is one value from 0 to 1, taken from speed, stillness, pounding, contact size and pen force. It drives width,
   density, crumbs, wear, sound and vibration together. At 0.9 a landing is a boom and the stick snaps.
 - Pounding is quick taps on one spot, from the fourth tap. A looser rule set the boom off while writing dots and `=`.
-- Laying the stick on its side takes four tight reversals. A looser rule turned a written "w" into a smudge.
-- The fifth stick is the smooth, coated kind mathematicians like: solid creamy line, almost no dust, does not snap.
+- The chalk you pick decides the width of the mark, never how you move. A stick that turned on its side after a few tight
+  reversals made fast coloring jump from a thin line to a wide band. Strokes saved before the full tray still redraw that way.
+- An ordinary touch starts a line no wider than the line itself. The burst on the board is for pounding.
+- Chalks and erasers stay where they lie, along the whole ledge. A tap takes the one under the finger. On a phone, a swipe along
+  the ledge looks along it, and a page comes home once a chalk is picked.
+- Every chalk is on both trays, so a link can never ask for one that is missing. The coloring tray only puts the soft ones in front.
+- Tool numbers are saved in boards, notes and links, so they never change meaning: 0 to 4 and 6 are the chalks from before the
+  full tray, 5 is the eraser, new chalks start at 10. Nothing new is written with 0 to 4 or 6.
+- The sun is amber, so a pigment is chosen by how it looks both in and out of it. Purple needs very little red.
 - The board opens dirty but free to write on: ghosts, smears and haze, no bold sums.
 - Labels only. No explainer text on the page.
 
@@ -91,11 +101,42 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
   board is untouched, and every page keeps its own coloring in its own database. Color goes back to the last page.
 - The drawing is real smooth chalk, laid once at opening, lifted into its own texture (`outline` in `board.ts`) and shown over
   the coloring. Nothing the hand does reaches it, so it stays crisp under color, the eraser and Wipe.
-- The smooth white stick becomes a green one there. Orange and purple come from layering.
+- The page at rest shows the whole drawing. Zooming out never ends crooked: what is out of place settles back by itself.
 - The view holds still while coloring, since a hand filling the edge of a shape is not a line heading that way.
+- The loop: color, press Next, and the drawing rises to the classroom wall as a slate while the next one comes down. The wall
+  shows every page as you left it, and a tap on one goes to it. No score, no confetti, nothing is ever finished for you.
+- Next goes to the nearest page without color. A second press or a touch hurries it. If saving fails, it stays on the page.
+- A slate shows 11.9 units across, so color at the far sides of a very wide window is not on it.
 - Everything needed for a page fits 5.2 by 7 units, the shape of an upright phone. What lies further out is a bonus for wide
   windows and is cut off elsewhere.
 - No Keep or Share there: a slate or a link carries strokes, not the drawing under them. Picture carries both.
+
+## Coloring mechanics
+
+Values another version can reuse. Lengths are in units of 15 cm; `press` runs from 0 to 1 and a quick stroke has less of it.
+
+| | Plain | Soft | Thin | Smooth |
+| --- | --- | --- | --- | --- |
+| For | Writing | Filling | Fine lines | Creamy writing |
+| Half width | 0.088 x (0.32 + 1.23 press²) | 0.21 x (0.94 + 0.12 press) | 0.036 x (0.86 + 0.34 press) | 0.112 x (0.17 + 1.13 press²) |
+| Usual line across | 0.06 to 0.13 | 0.42 | 0.07 | 0.04 to 0.10 |
+| When fast | Thinner and fainter | Same width, more grain | Same width, slightly fainter | Thinner, stays solid |
+| Dust | Most | About a fifth | About two fifths | Almost none |
+| Sound pitch | 1 | 1.5, hushed | 0.62 | 1, hushed |
+| Pounding | Bursts and snaps | A soft puff | Bursts and snaps | A soft puff |
+
+- Press: 0.48 at an easy pace, 0.10 more when slow, up to 0.42 less between 3 and 26 units a second.
+- Speed never widens a mark. The same gesture covers the same area at any speed, within 4 percent for soft chalk.
+- Soft coverage: one pass fills between 24 and 90 percent of the grain, in streaks along the stroke, set by 0.56 + 0.62 press.
+  Going over it fills what is left of the grain and never spreads.
+- Color over color: a full pass of soft chalk replaces up to 78 percent of what is under it, thin 26 percent. The pass is counted
+  by distance, one mark's width, not by time, so a fast hand and a slow hand mix the same.
+- Dust from dragging is capped at 620 grains and 11 puffs a second for plain chalk, less for the others by their share, and thrown
+  no faster than 14 units a second. Crumbs come from pressing hard and slowly, not from speed.
+- A line starts at its own width. The mark of the blow appears from a press of 0.5 and is full at 0.85.
+- A finger held still leans in after 0.3 seconds and then grinds a wider spot.
+- Zoom is the height of the view. Closest 3.2. Writing 8.74. A page 9.8 on a wide window, 11.1 on a phone. Farthest, the whole
+  room, 23 on a wide window, 30.6 on a tall pane, 47.5 on a phone. A key press is a step of 1.2.
 
 ## Links
 
