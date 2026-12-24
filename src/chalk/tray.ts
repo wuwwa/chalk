@@ -28,16 +28,16 @@ const tray = (front: Group, others: readonly Group[]): Tray => ({
 });
 
 export const writingTray = tray([-2.1, eraserTool, white, yellow, red, blue, green, smooth], [
-  [-10.4, white, thin.white, yellow, eraserTool, blue, red],
-  [-6.3, eraserTool, white, orange, purple, thin.white, thin.yellow, thin.blue],
-  [2.95, soft.white, soft.yellow, soft.orange, soft.red, soft.green, soft.blue, eraserTool],
-  [7.1, white, yellow, red, smooth, eraserTool, white, blue],
+  [-10.75, white, thin.white, yellow, eraserTool, red],
+  [-6.75, eraserTool, white, orange, purple, thin.white, thin.yellow, thin.blue],
+  [2.95, soft.white, soft.yellow, soft.orange, soft.red, soft.green, soft.blue, soft.purple, soft.brown],
+  [7.2, eraserTool, white, yellow, smooth, blue],
 ]);
 export const colouringTray = tray([-2.75, eraserTool, soft.red, soft.orange, soft.yellow, soft.green, soft.blue, soft.purple, soft.brown, soft.white], [
-  [-10.2, soft.red, soft.yellow, eraserTool, white, blue, soft.green],
-  [-6.2, eraserTool, smooth, thin.white, thin.yellow, thin.blue],
+  [-10.75, soft.red, soft.yellow, eraserTool, white, soft.green],
+  [-6.75, eraserTool, smooth, thin.white, thin.yellow, thin.blue],
   [3.05, white, yellow, orange, red, green, blue, purple],
-  [7.3, eraserTool, soft.white, soft.blue, white, thin.white, red],
+  [7.3, eraserTool, soft.white, soft.blue, thin.white, red],
 ]);
 
 export const mostSticks = 40, mostErasers = 6;

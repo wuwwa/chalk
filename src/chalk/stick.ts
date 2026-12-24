@@ -48,12 +48,6 @@ export class ChalkStick {
     this.pose = this.rest; this.set('resting');
   }
 
-  laidDown(look: () => void) {
-    const { pose } = this;
-    this.pose = this.rest;
-    look();
-    this.pose = pose;
-  }
 
   private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }
   strike() { this.set('striking'); }

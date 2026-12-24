@@ -52,12 +52,6 @@ export class ChalkEraser {
   get shadow() { return shadowOf(this.pose); }
 
   comeFrom(spot: Spot) { this.spot = spot; this.pose = this.rest; this.set('resting'); }
-  laidDown(look: () => void) {
-    const { pose } = this;
-    this.pose = this.rest;
-    look();
-    this.pose = pose;
-  }
 
   private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }
   fill(distance: number) { this.load += (1 - this.load) * (1 - Math.exp(-distance / fullAfter)); }
