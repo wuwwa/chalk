@@ -1,6 +1,6 @@
 import { clamp, gap, smooth, toward, type Pair } from './layout';
 
-const plain = 0.48, poundWithin = 0.6, poundReach = 0.09, tapsBeforePounding = 3, leanAfter = 0.16;
+const plain = 0.48, poundWithin = 0.6, poundReach = 0.09, tapsBeforePounding = 3, leanAfter = 0.3;
 
 export class ChalkForce {
   press = plain;

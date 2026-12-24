@@ -52,7 +52,8 @@ export class ChalkLine {
 
   get opening(): Dab {
     const { press, run, tip } = this;
-    return { start: tip, end: tip, press: 0.7 + 0.6 * press, run, width: this.width(press, 0.4 + 1.05 * press), crush: this.crush(press) };
+    const width = this.make.tilts ? 0.4 + 1.05 * press : 0.32 + 1.23 * press * press;
+    return { start: tip, end: tip, press: 0.7 + 0.6 * press, run, width: this.width(press, width), crush: this.crush(press) };
   }
 
   get unfinished(): Pair | null { return this.make.silk > 0 && gap(this.goal, this.control) > 0.006 ? this.goal : null; }

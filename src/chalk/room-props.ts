@@ -12,7 +12,7 @@ const bothSides = <T>(make: (side: number) => T) => [-1, 1].map(make);
 const span = <T>(count: number, make: (step: number) => T) => Array.from({ length: count + 1 }, (_, step) => make(step));
 
 const chairYaw = -0.72, seatTop = 3;
-const chairPose = posed([7.4, layout.floorHeight, 6], chairYaw);
+const chairPose = posed([8.4, layout.floorHeight, 6], chairYaw);
 const legs = bothSides(side => new RoomBar(curve([[side * 1.36, 0, 1.36], [side * 1.16, 1.5, 1.08], [side, 2.82, 0.86]], 8), [[0.085, 0.085], [0.13, 0.13], [0.15, 0.15]]));
 const posts = bothSides(side => new RoomBar(curve([[side * 1.24, 0, -1.72], [side * 1.14, 1.5, -1.26], [side * 1.12, 2.9, -1.12], [side * 1.17, 4.2, -1.38], [side * 1.2, 4.86, -1.64]], 16),
   [[0.09, 0.10], [0.13, 0.16], [0.14, 0.18], [0.11, 0.12], [0.08, 0.08]]));

@@ -2,7 +2,7 @@ import type { ChalkBoard } from './board';
 import { ChalkDust } from './dust';
 import { ChalkEraser, spareEraser } from './eraser';
 import { ChalkForce } from './force';
-import { Chance, clamp, gap, layout, onBoard, shareWithin, type Pair, type Place } from './layout';
+import { Chance, clamp, gap, layout, smooth, onBoard, shareWithin, type Pair, type Place } from './layout';
 import { ChalkLine, towards } from './line';
 import { eraserTool, makeOf, onTray, plainWhite, type ChalkMake } from './makes';
 import { mostHeld } from './scene-shaders';
@@ -20,9 +20,15 @@ interface Hand { tool: Tool; recorded: Tool; make: ChalkMake | null; path: Pair[
 interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean; isPulling?: boolean; isRubbing?: boolean }
 
 const boomAt = 0.9, quietStrike = 0.3, takeBackTime = 0.16, takeBackReach = 0.5, restingReach = 0.08, restingTime = 1.5, tapSlack = 0.05, edgeMargin = 0.05, edgeSlack = 0.15, borrowTime = 0.25, landingSteps = 5, alongLedge = 0.05, trayHeight = 0.2, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, hoverLift = 0.2, hoverRests = 3, nearlyHome = 1.02, farFromHome = 1.15;
+const calmLanding = 0.6;
 const rollers = [layout.boardTop - layout.roller, layout.ledgeTop];
 
 interface Tools { sticks: ReadonlyMap<Tool, ChalkStick>; eraser: ChalkEraser; dust: ChalkDust; piece: ChalkPiece | null; chosen: Tool }
+
+function shedBy({ kind, tilts, grit }: ChalkMake, power: number) {
+  if (kind === 'soft' || kind === 'thin') return quietStrike;
+  return (0.35 + 0.65 * grit) * (tilts ? 1 : calmLanding + (1 - calmLanding) * smooth(0.5, 0.85, power));
+}
 
 export class Chalk {
   readonly view = new ChalkView();
@@ -590,11 +596,11 @@ export class Chalk {
   private land(hand: Hand, stick: ChalkStick, place: Pair) {
     const { board, dust, stage, voice, random } = this, { make } = hand;
     if (!make) return;
-    const power = this.force.land(place, this.sinceLift, this.view.scale), shed = power * (make.kind === 'soft' || make.kind === 'thin' ? quietStrike : 0.35 + 0.65 * make.grit), ground = board.coatAt(place);
+    const power = this.force.land(place, this.sinceLift, this.view.scale), shed = power * shedBy(make, power), marked = make.tilts ? shed : shed * smooth(0.5, 0.85, power), ground = board.coatAt(place);
     hand.line = new ChalkLine(place, this.run, power, make);
     if (!hand.isGuided) board.beginStep();
     this.log.begin(hand.recorded, this.onLoop(place), power);
-    board.strike(place, shed, make.colour, random.range(0, 50));
+    if (marked > 0.02) board.strike(place, marked, make.colour, random.range(0, 50));
     board.draw([hand.line.opening], make);
     dust.strike(place, shed, make.colour);
     stage.knock(power);

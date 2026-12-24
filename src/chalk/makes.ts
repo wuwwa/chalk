@@ -13,8 +13,8 @@ const thin: Substance = { kind: 'thin', length: 0.62, radius: 0.052, mark: 0.036
 const smooth: Substance = { kind: 'smooth', length: 0.8, radius: 0.112, mark: 0.112, silk: 1, grit: 0, hush: 1, ring: 1 };
 
 const white: Place = [0.88, 0.87, 0.83], cream: Place = [0.97, 0.955, 0.90], yellow: Place = [0.90, 0.70, 0.22], orange: Place = [0.90, 0.46, 0.15], red: Place = [0.86, 0.33, 0.30];
-const green: Place = [0.36, 0.62, 0.30], blue: Place = [0.27, 0.52, 0.78], purple: Place = [0.55, 0.39, 0.74];
-const rich = { red: [0.84, 0.21, 0.19], green: [0.20, 0.57, 0.27], blue: [0.13, 0.40, 0.88], purple: [0.46, 0.28, 0.82], brown: [0.37, 0.19, 0.10] } satisfies Record<string, Place>;
+const green: Place = [0.36, 0.62, 0.30], blue: Place = [0.27, 0.52, 0.78], purple: Place = [0.40, 0.24, 0.88];
+const rich = { yellow: [0.97, 0.76, 0.19], orange: [0.93, 0.42, 0.08], red: [0.84, 0.21, 0.19], green: [0.20, 0.57, 0.27], blue: [0.13, 0.40, 0.88], purple: [0.33, 0.14, 0.88], brown: [0.27, 0.155, 0.095] } satisfies Record<string, Place>;
 
 const make = (name: string, substance: Substance, colour: Place, more: Partial<ChalkMake> = {}): ChalkMake => ({ name, ...substance, colour, tilts: false, kin: null, ...more });
 const former = (name: string, substance: Substance, colour: Place, kin: number) => make(name, substance, colour, { tilts: true, kin });
@@ -27,7 +27,7 @@ const makes: ReadonlyMap<number, ChalkMake> = new Map([
   [formerSmooth, { ...smoothWhite, tilts: true, kin: 40 }], [formerGreen, former('Green', plain, green, 14)],
   [plainWhite, make('White', plain, white, { length: 0.66 })], [11, make('Yellow', plain, yellow)], [12, make('Orange', plain, orange)], [13, make('Red', plain, red)],
   [14, make('Green', plain, green)], [15, make('Blue', plain, blue)], [16, make('Purple', plain, purple)],
-  [20, make('Soft white', soft, white)], [21, make('Soft yellow', soft, yellow)], [22, make('Soft orange', soft, orange)], [softRed, make('Soft red', soft, rich.red)],
+  [20, make('Soft white', soft, white)], [21, make('Soft yellow', soft, rich.yellow)], [22, make('Soft orange', soft, rich.orange)], [softRed, make('Soft red', soft, rich.red)],
   [24, make('Soft green', soft, rich.green)], [25, make('Soft blue', soft, rich.blue)], [26, make('Soft purple', soft, rich.purple)], [27, make('Soft brown', soft, rich.brown)],
   [30, make('Thin white', thin, white)], [31, make('Thin yellow', thin, yellow)], [32, make('Thin blue', thin, blue)],
   [40, smoothWhite],

@@ -42,7 +42,7 @@ function lastPage() { try { return pages.find(({ name }) => name === localStorag
 function linkPages() {
   const color = part<HTMLAnchorElement>('color');
   color.href = `#${lastPage().name}`; color.hidden = hasLetter() || !!page;
-  wall.hidden = hasLetter(); nav.classList.toggle('is-page', !!page);
+  wall.hidden = hasLetter();
   if (!page) return;
   const next = part<HTMLAnchorElement>('next');
   next.href = `#${pages[(pages.indexOf(page) + 1) % pages.length].name}`;
@@ -195,7 +195,7 @@ async function open() {
     canvas, cursor: part('cursor'), buttons: nav, speaker, isOwn: !letter, page, crossing, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onAmended: () => { if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
     onFingersTapped: fingers => { if (fingers === 2) undo(classroom); else if (fingers === 3) redo(); },
-    onChoose: tool => tell(nameOf(tool)), onNotes: hung => listNotes(classroom, hung), onNext: name => { part<HTMLAnchorElement>('next').href = `#${name}`; }, onFar: isFar => { wall.textContent = isFar ? 'Board' : 'Room'; },
+    onChoose: tool => tell(nameOf(tool)), onNotes: hung => listNotes(classroom, hung), onNext: name => { part<HTMLAnchorElement>('next').href = `#${name}`; }, onFar: isFar => { wall.textContent = isFar ? 'Back' : 'Room'; },
     onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); if (page && crossing) { tell(titled(page.name)); putAwayLook(); } },
   });
   let saving = 0;

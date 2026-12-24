@@ -17,8 +17,7 @@ nav { position: fixed; inset: auto 0 0; display: flex; justify-content: center; 
 nav > * { pointer-events: auto; display: grid; place-items: center; min-width: max-content; height: 44px; padding: 0 clamp(3px, 1.2vw, 12px); border: 0; border-radius: 10px; background: none; color: var(--ink); font: 600 clamp(14px, 0.6vw + 12.6px, 19px)/1 ui-rounded, system-ui, sans-serif; letter-spacing: 0.01em; text-decoration: none; text-shadow: 0 1px 2px #0c0d08e6, 0 0 10px #0c0d08b3; white-space: nowrap; cursor: pointer; transition: opacity 0.15s; -webkit-tap-highlight-color: transparent; }
 nav > :disabled { opacity: 0.38; cursor: default; }
 nav > :active { opacity: 0.6; }
-@media (max-width: 479px) { nav.is-page { justify-content: space-between; gap: 0; } nav.is-page > * { padding: 0 2px; font-size: clamp(13px, 3.46vw, 14px); } }
-@media (max-width: 479px), (max-width: 699px) and (hover: none) { nav:not(.is-page) > #wall { display: none; } }
+@media (max-width: 479px) { nav { justify-content: space-between; gap: 0; } nav > * { padding: 0 2px; font-size: clamp(13px, 3.46vw, 14px); } }
 @media (max-width: 359px) { #wall { display: none; } }
 @media (max-width: 359px) { nav { justify-content: space-evenly; padding-inline: 2px; } nav > * { padding: 0 1px; font-size: 13px; } }
 #sound[aria-pressed='false'] { opacity: 0.62; text-decoration: line-through 2px; }

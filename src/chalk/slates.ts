@@ -4,7 +4,7 @@ import { sun, place } from './scene-shaders';
 import { betweenLines, boundsOf, type Stroke } from './strokes';
 import { around, blend, type Turn } from './vectors';
 
-export const slate = { width: 2.45, height: 1.77, thick: 0.06, border: 0.1, printWidth: 360, printHeight: 252, columns: 4, rows: 4 };
+export const slate = { width: 2.45, height: 1.77, thick: 0.06, border: 0.1, printWidth: 512, printHeight: 358, columns: 4, rows: 4 };
 const across = [2.55, -2.55, 5.2, -5.2, 7.85, -7.85, 10.5, -10.5], above = 7.95, below = -5.15;
 const spots: readonly Pair[] = [...across.map((x): Pair => [x, above]), ...across.filter(x => x < 7).map((x): Pair => [x, below])];
 export const slotCount = spots.length;
@@ -13,7 +13,7 @@ export interface Region { low: Pair; high: Pair }
 export interface SlatePose { slot: number; place: Place; grow: number; turn: Turn; cover: number }
 
 const face: Pair = [slate.width - slate.border * 2, slate.height - slate.border * 2];
-const pageMargin = 0.1, mostLines = 5.4, flightTime = 0.95, meltTime = 0.35, formTime = 0.24;
+const pageWide = 11.9, pageMiddle: Pair = [0, 1.36], mostLines = 5.4, flush = 0.01, flightTime = 0.85, meltTime = 0.35, formTime = 0.24;
 const depth = layout.wallDepth + slate.thick;
 
 function restOf(slot: number): SlatePose {
@@ -26,9 +26,9 @@ export function inRoom({ low, high }: Region, roll: number): Region {
   return { low: [low[0], low[1] + shift], high: [high[0], high[1] + shift] };
 }
 
-export function regionAround(low: Pair, high: Pair): Region {
-  const tall = high[1] - low[1] + pageMargin * 2, wide = tall * face[0] / face[1], x = (low[0] + high[0]) / 2, y = (low[1] + high[1]) / 2;
-  return { low: [x - wide / 2, y - tall / 2], high: [x + wide / 2, y + tall / 2] };
+export function regionOfPage(): Region {
+  const [x, y] = pageMiddle, tall = pageWide * face[1] / face[0];
+  return { low: [x - pageWide / 2, y - tall / 2], high: [x + pageWide / 2, y + tall / 2] };
 }
 
 export function regionOf(strokes: readonly Stroke[]): Region {
@@ -53,7 +53,7 @@ class Flight {
   get isOver() { return this.clock >= flightTime; }
   get pose(): SlatePose {
     const { low, high } = this.region, rest = restOf(this.slot), share = smooth(0, flightTime, this.clock), t = this.isGoingUp ? share : 1 - share;
-    const place = blend([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, slate.thick * 1.5], rest.place, t), grow = (high[0] - low[0]) / face[0];
+    const grow = (high[0] - low[0]) / face[0], place = blend([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, flush - slate.thick * grow], rest.place, t);
     place[2] += 1.6 * 4 * t * (1 - t);
     return { slot: this.slot, place, grow: grow + (1 - grow) * t, turn: blendTurn(rest.turn, t), cover: smooth(-formTime, 0, this.clock) * (1 - smooth(0, meltTime, this.melted ?? 0)) };
   }

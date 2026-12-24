@@ -21,7 +21,7 @@ import { holdBoard } from './turn-taking';
 import type { Speaker } from './speaker';
 
 const slowest = 1 / 30, step = 1 / 60, sharpest = 2, plainRatio = 1, settledAfter = 6, reopenGap = 30_000, reopenedKey = 'chalk-reopened';
-const slateLead = 0.25, savingAtMost = 0.6, hurriedPace = 3, tilesPerFrame = 3, stepsToRest = 60;
+const slateLead = 0.1, savingAtMost = 0.6, hurriedPace = 3, tilesPerFrame = 3, stepsToRest = 60;
 const wallTime = 2, faintWipe = 0.35, layingBudget = 12, shortScreen = 520;
 
 const freshId = () => `${Date.now()}-${Math.random()}`;

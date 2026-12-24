@@ -7,7 +7,7 @@ import { lessonInk, lessonSweeps, wipedSweeps } from './lesson';
 import { dabsOf, type Page } from './pages';
 import { Trace, type Dab } from './trace';
 
-const boardChalk: Four = [...makeOf(plainWhite)!.colour, 1], layer = { soft: 0.55, thin: 0.3 };
+const boardChalk: Four = [...makeOf(plainWhite)!.colour, 1], layer = { soft: 1.5, thin: 0.3 };
 const scratchSide = 1024, longestWipe = 1.2, smearReach = 0.62, finest = { roomy: 200, small: 180 }, tileSide = 256, look = 5;
 const poolAcross = 8, poolSpot = (slot: number): Pair => [slot % poolAcross * tileSide, Math.floor(slot / poolAcross) * tileSide];
 const names = Object.keys(boardPasses) as BoardPass[];

@@ -2,7 +2,7 @@ import { clamp, gap, layout, nearestTurn, smooth, toward, type Pair, type Place 
 import { add, cross, minus, times, unit } from './vectors';
 
 const underLedge = 1.32, nearSlope = layout.viewHeight / 2 / layout.distance, farSlope = 0.52, closest = 3.2, farthest = 54, wallHeight = 19, tallWallHeight = 23, widest = layout.boardWidth + 2.4, coasting = 2.2, drag = 4.5, fastestRoll = 15, partingTime = 0.12, easeIn = 0.28, slateLead = 0.3, decided = 0.05, upright = 1.4, pinched = 0.1;
-const pageMargin = 0.25, shortestPage = 9.8, tallestPage = 14.4, pageTop = layout.boardTop - 0.1, roomFrom = 13, roomShare = 1.25, payRate = 22, settleRate = 10, fastestSettle = 2.4, handRests = 0.25, awayFrom = 0.02, pageGive = 0.12, boardGive = 0.7, wheelGive = 0.05;
+const pageMargin = 0.25, shortestPage = 9.8, tallestPage = 14.4, pageTop = layout.boardTop - 0.1, roomFrom = 13, roomShare = 1.25, payRate = 22, settleRate = 10, fastestSettle = 2.4, handRests = 0.25, awayFrom = 0.02, pageGive = 0.12, boardGive = 0.7, wheelGive = 0.05, lineRun = 1.3, sameLine = 0.9;
 
 interface Aim { across: number; height: number; roll: number; age: number; isClose?: boolean }
 interface Grip { spread: number; height: number; middle: Pair; from: Pair; way: 'up' | 'free' | 'along' | null }
@@ -28,6 +28,8 @@ export class ChalkView {
   isCalm = false;
   isStill = false;
   private speed: Pair = [0, 0];
+  private lineAt: Pair = [0, 100];
+  private lineFrom = 0;
   private zoomSpeed = 0;
   private rollSpeed = 0;
   private parting: { speed: Pair; rollSpeed: number; left: number } | null = null;
@@ -179,10 +181,18 @@ export class ChalkView {
 
   private headsOut(from: number, to: number, side: number) { return smooth(0.5, 1.2, (to - from) * side / this.scale); }
 
+  private get isWritingOn() { return this.lineAt[0] - this.lineFrom > lineRun * this.scale; }
+  private readOn(place: Pair, startedAt: number) {
+    const { scale, lineAt } = this, step = (place[0] - lineAt[0]) / scale;
+    if (Math.abs(place[1] - lineAt[1]) > sameLine * scale || step < -0.5 || step > 1.8) this.lineFrom = startedAt;
+    this.lineAt = place;
+  }
+
   wrote(place: Pair, startedAt: number) {
+    this.readOn(place, startedAt);
     const along = this.share(place)[0];
     if (this.isCalm || this.page || Math.abs(along) <= 0.66 || this.height >= 14) return;
-    if (along < 0 && this.headsOut(startedAt, place[0], -1) < 1) return;
+    if (this.headsOut(startedAt, place[0], Math.sign(along)) < 1 && !(along > 0 && this.isWritingOn)) return;
     this.glideTo = place[0] + Math.sign(along) * 0.16 * this.height * this.aspect;
     this.glideWait = 0.42; this.hasDrifted = true;
   }

@@ -1,16 +1,16 @@
 import { clamp, gap, layout, smooth, type Pair } from './layout';
 import { makeOf, smoothWhite, type ChalkMake } from './makes';
 import type { Page } from './pages';
-import { regionAround, regionOf, slate, type Region } from './slates';
+import { regionOf, regionOfPage, slate, type Region } from './slates';
 import type { Stroke } from './strokes';
 
-const lineWidth = 0.08, thinnest = 3, thinShare = 1.4, softShare = 1.9, outlineWidth = 0.1, colouredWidth = 0.17, rubbedOut = 0.97, solid = 1, grit = 0.42;
+const lineWidth = 0.08, thinnest = 4.2, thinShare = 1.4, softShare = 1.9, outlineWidth = 0.1, colouredWidth = 0.17, rubbedOut = 0.97, solid = 1, grit = 0.42;
 
 const widthOf = ({ kind, mark }: ChalkMake) => kind === 'soft' ? mark * softShare : kind === 'thin' ? mark * thinShare : lineWidth;
 const inkOf = ({ colour }: ChalkMake) => `rgb(${colour.map(part => Math.round(clamp(part, 0, 1) * 255)).join(' ')})`;
 
 export function printOf(strokes: readonly Stroke[], page: Page | null = null): { print: Uint8Array<ArrayBuffer>; region: Region } {
-  const region = page ? regionAround(page.low, page.high) : regionOf(writing(strokes)), { printWidth, printHeight } = slate;
+  const region = page ? regionOfPage() : regionOf(writing(strokes)), { printWidth, printHeight } = slate;
   const sheet = document.createElement('canvas');
   sheet.width = printWidth; sheet.height = printHeight;
   const ink = sheet.getContext('2d', { willReadFrequently: true })!, scale = printWidth / (region.high[0] - region.low[0]);
