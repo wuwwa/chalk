@@ -97,8 +97,11 @@ With reduced motion nothing sways, wipes and slates are instant, and an idle roo
 
 ## Pages to color
 
-- Coloring opens a drawing on a board of its own (`src/chalk/pages.ts`), at `#balloon`, `#fish`, `#owl` or `#house`. The writing
+- Coloring opens a drawing on a board of its own (`src/chalk/pages.ts`), at an address like `#owl`. The writing
   board is untouched, and every page keeps its own coloring in its own database. Coloring goes back to the last page.
+- Each drawing has one idea told by its shapes (`src/chalk/pages/`), and stays inside the box a phone shows whole. Lines behind a
+  nearer shape are cut by `drawing.ts`: shapes are listed back to front, and nobody works out by hand what is hidden.
+- A slate at the board takes the board's own light and color, and the wall's as it rises. With the sun's color it flashed brown.
 - The drawing is real smooth chalk, laid once at opening, lifted into its own texture (`outline` in `board.ts`) and shown over
   the coloring. Nothing the hand does reaches it, so it stays crisp under color, the eraser and Wipe.
 - The page at rest shows the whole drawing. Zooming out never ends crooked: what is out of place settles back by itself.

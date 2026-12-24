@@ -99,14 +99,15 @@ export class SlateWall {
 
 const decimal = (value: number) => value.toFixed(4);
 export const slateBrush = brush(`${sun}\nuniform sampler2D prints;`, `${place}
-float light = ck_sun(p, time) * smoothstep(-6.5, -6.2, p.y + p.x * 0.17);
+float light = ck_sun(p, time) * smoothstep(-6.5, -6.2, p.y + p.x * 0.17), calm = ck_evenness(p);
+vec3 glow = ck_glow(p);
 vec2 size = vec2(${decimal(slate.width)}, ${decimal(slate.height)}), inside = skinPlace * size, rim = min(inside, size - inside);
 float edge = min(rim.x, rim.y), front = smoothstep(0.8, 0.95, n.z);
 bool isUpright = rim.x < rim.y;
 vec2 with = isUpright ? inside : inside.yx;
 float grain = ck_noise(vec2(with.x * 34.0, with.y * 2.0) + tint.x) * 0.6 + ck_noise(vec2(with.x * 95.0, with.y * 6.0)) * 0.4;
 vec3 wood = mix(vec3(0.19, 0.095, 0.042), vec3(0.36, 0.205, 0.10), grain);
-vec3 lit = wood * (ck_shade * (1.0 + 0.5 * n.y) + ck_sunlight * light);
+vec3 lit = wood * (ck_shade * (1.0 + 0.5 * n.y) + glow * light);
 float soft = fwidth(edge), stoneward = smoothstep(${decimal(slate.border)} - soft, ${decimal(slate.border)} + soft, edge) * step(0.5, front);
 if (stoneward > 0.0) {
     vec2 face = (inside - ${decimal(slate.border)}) / (size - 2.0 * ${decimal(slate.border)});
@@ -114,9 +115,9 @@ if (stoneward > 0.0) {
     vec2 grid = vec2(${decimal(slate.columns)}, ${decimal(slate.rows)}), hem = 1.5 / vec2(${decimal(slate.printWidth)}, ${decimal(slate.printHeight)});
     vec4 chalk = texture(prints, (cell + clamp(face, hem, 1.0 - hem)) / grid);
     float cover = saturate(chalk.a * 1.25);
-    vec3 stone = vec3(0.050, 0.054, 0.040) * (0.8 + 0.4 * ck_noise(inside * 3.0 + tint.x));
+    vec3 stone = mix(vec3(0.050, 0.054, 0.040), vec3(0.0475, 0.0540, 0.0465), calm) * (0.8 + 0.4 * ck_noise(inside * 3.0 + tint.x));
     vec3 powder = chalk.rgb / max(chalk.a, 0.001);
-    vec3 written = mix(stone * (ck_shade + ck_sunlight * light), powder * (ck_shade * 3.2 + ck_sunlight * light * 0.85), cover);
+    vec3 written = mix(stone * (ck_shade + glow * light * (1.0 - 0.45 * calm)), powder * (ck_shade * 3.2 + glow * light * 0.85), cover);
     written *= 0.6 + 0.4 * smoothstep(0.0, 0.07, edge - ${decimal(slate.border)});
     lit = mix(lit, written, stoneward);
 }
