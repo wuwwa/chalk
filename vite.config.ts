@@ -18,6 +18,13 @@ function lockedDown(): Plugin {
   };
 }
 
+function looksBeforeDrawing(): Plugin {
+  return {
+    name: 'chalk-first-look', apply: 'build',
+    transformIndexHtml: { order: 'post', handler: html => html.replace('<script type="module"', '<script type="module" blocking="render"') },
+  };
+}
+
 function shareAddress(site: string | undefined): Plugin {
   return {
     name: 'chalk-share-address', apply: 'build',
@@ -53,5 +60,5 @@ function worksOffline(): Plugin {
 export default defineConfig(({ mode }) => ({
   base: './',
   server: { port: 5190, strictPort: true },
-  plugins: [lockedDown(), shareAddress(loadEnv(mode, '.', 'CHALK_').CHALK_URL), worksOffline()],
+  plugins: [lockedDown(), looksBeforeDrawing(), shareAddress(loadEnv(mode, '.', 'CHALK_').CHALK_URL), worksOffline()],
 }));

@@ -85,7 +85,7 @@ const drawChalk = `
 vec2 p = worldOf(at);
 float grain = soilAt(at).r;
 float cover = 0.0, film = 0.0, strand = 0.5, heavy = 0.0, ridge = 0.0;
-float buried = soilAt(at).a, silk = jobMotion.x;
+float buried = soilAt(at).a, silk = jobMotion.x, soft = jobMotion.y;
 int count = int(jobTool.x);
 for (int i = 0; i < count; i++) {
     vec2 a = dabLines[i].xy, b = dabLines[i].zw;
@@ -113,9 +113,17 @@ for (int i = 0; i < count; i++) {
     float tooth = 0.62 * grain + 0.38 * noise(p * 47.0) + 0.40 * buried;
     float pit = mix(mix(grain, fibre, 0.66) * 1.24, tooth, flatness);
     float load = body * press * mix(0.74 + 0.44 * streak, 0.42 + 0.40 * streak, flatness);
-    float soft = mix(0.28, 0.19, flatness);
-    float dense = smoothstep(pit - soft, pit + soft, load) * smoothstep(0.0, 0.14, load) * mix(0.97, 0.66, flatness);
-    float hair = smoothstep(0.42, 0.74, whisker + 0.34 * lumps + 0.34 * (0.98 - outward)) * smoothstep(1.13, 0.72, outward + 0.62 * (grain - 0.42)) * (1.0 - flatness) * smoothstep(0.045, 0.10, radius) * (1.0 - 0.7 * crush) * (1.0 - silk);
+    float blur = mix(0.28, 0.19, flatness);
+    float dense = smoothstep(pit - blur, pit + blur, load) * smoothstep(0.0, 0.14, load) * mix(0.97, 0.66, flatness);
+    float hair = smoothstep(0.42, 0.74, whisker + 0.34 * lumps + 0.34 * (0.98 - outward)) * smoothstep(1.13, 0.72, outward + 0.62 * (grain - 0.42)) * (1.0 - flatness) * smoothstep(0.045, 0.10, radius) * (1.0 - 0.7 * crush) * (1.0 - silk) * (1.0 - soft);
+    if (soft > 0.0) {
+        float rim = d / (radius * (1.0 + 0.07 * lumps)) + 0.13 * (grain - 0.5) + 0.08 * (noise(p * 40.0) - 0.5);
+        float within = 1.0 - smoothstep(0.86, 1.0, rim);
+        float drag = noise(vec2(side * 9.0 + 3.0, along * 0.9)) * 0.55 + noise(vec2(side * 21.0, along * 2.6 + 7.0)) * 0.45;
+        float bed = 0.36 * grain + 0.14 * noise(p * 34.0) + 0.50 * drag;
+        dense = within * mix(0.24, 0.90, smoothstep(bed - 0.26, bed + 0.26, press * 0.66 - 0.12 * smoothstep(0.55, 1.0, rim)));
+        strand = drag;
+    }
     if (silk > 0.0) {
         float rim = d / (radius * (1.0 + 0.05 * lumps)) + 0.26 * (grain - 0.5) + 0.12 * (noise(p * 85.0) - 0.5);
         float pores = smoothstep(0.46, 0.74, mix(mix(grain, noise(p * vec2(70.0, 74.0)), 0.35), fibre, 0.40) + 0.16 * smoothstep(0.3, 0.9, rim)) * smoothstep(1.35, 0.55, press);
@@ -143,14 +151,14 @@ for (int i = 0; i < count; i++) {
         heavy = max(heavy, crush);
     }
     cover = max(cover, max(dense, hair * press * (0.26 + 0.40 * (1.0 - grain))));
-    film = max(film, press * (1.0 - 0.8 * silk) * exp(-d * d / (radius * radius * 1.3)));
+    film = max(film, press * (1.0 - 0.8 * silk) * (1.0 - 0.75 * soft) * exp(-d * d / (radius * radius * 1.3)));
 }
 if (film < 0.004) discard;
 vec4 old = texelFetch(before, ivec2(slot), 0);
 float wanted = max(cover, film * 0.13 * smoothstep(0.75, 0.25, grain) * smoothstep(0.10, 0.45, film));
 float filled = saturate((wanted - old.a) / max(1.0 - old.a, 0.02));
 float share = max(filled, cover * jobTool.y);
-float shade = 0.80 + 0.10 * noise(p * 62.0) + 0.24 * strand;
+float shade = 0.80 + 0.10 * noise(p * 62.0) + mix(0.24, 0.20, soft) * strand;
 shade = mix(shade, 0.80 + 0.09 * noise(p * 24.0) + 0.09 * noise(p * 90.0) + 0.05 * strand + 0.08 * ridge, silk);
 if (heavy > 0.0) {
     vec2 toward = vec2(-0.011, 0.003);

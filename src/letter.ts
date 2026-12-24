@@ -1,4 +1,5 @@
-import { chalks, clamp, layout, type Pair } from './chalk/layout';
+import { clamp, layout, type Pair } from './chalk/layout';
+import { isTool } from './chalk/makes';
 import { thinned, type Stroke, type Touch } from './chalk/strokes';
 
 const version = 1, fineness = 100, ticks = 60, pressSteps = 63, longestPause = 3, farthestTurn = 1000;
@@ -53,7 +54,7 @@ export function unpack(bytes: Uint8Array): Stroke[] {
   if (reader.whole() !== version) throw new Error('The letter is from another version.');
   while (!reader.isDone) {
     const tool = reader.whole(), pause = Math.min(longestPause, reader.whole() / ticks), count = reader.whole();
-    if (tool > chalks.length || count < 1 || count > bytes.length) throw new Error('The letter is damaged.');
+    if (!isTool(tool) || count < 1 || count > bytes.length) throw new Error('The letter is damaged.');
     const column = (read: () => number) => Array.from({ length: count }, read), begun = last;
     const along = (axis: number) => { let place = begun[axis]; return column(() => place += reader.signed()); };
     const across = along(0), up = along(1), afters = column(() => reader.whole()), presses = column(() => reader.whole());

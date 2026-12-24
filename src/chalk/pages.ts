@@ -1,7 +1,8 @@
 import type { Dab } from './trace';
-import { smoothWhite, type Pair } from './layout';
+import type { Pair } from './layout';
 import { resampled, rounded } from './lesson';
 import { ChalkLine } from './line';
+import { smoothWhite } from './makes';
 
 export interface Page { name: string; low: Pair; high: Pair; lines: readonly Pair[][] }
 

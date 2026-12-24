@@ -1,9 +1,11 @@
 import type { Chalk } from './chalk';
 import type { Pair } from './layout';
 
-const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, coastGap = 120, passSlack = 6, clickLag = 400, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 8, thumbRests = 700;
+const wheelReach = 0.9, penMemory = 8000, cursorPace = 1.15, keyboardFinger = -1, palmSize = 60, eraserEnd = 5, rightButton = 2, middleButton = 1, biggestNotch = 1.2, keyNotch = 1.2, heldNotch = 1.06, coastGap = 120, freshGrowth = 2, freshLeast = 4, passSlack = 6, clickLag = 400, edgeWide = 22, parkedAfter = 300, tapWithin = 280, tapSlack = 8, thumbRests = 700;
 const steers: Readonly<Record<string, Pair>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
+interface Pinch extends UIEvent { scale: number; clientX?: number; clientY?: number }
+interface Ebb { lowest: number; last: Pair; risen: number }
 interface Touching { from: PointerEvent; isStill: boolean }
 export interface ChalkInput { advance(dt: number): void; clear(): void; setEnabled(isEnabled: boolean): void; dispose(): void }
 
@@ -13,7 +15,7 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   const pointers = new Set<number>(), held = new Set<string>(), listening = new AbortController(), { signal } = listening;
   let isEnabled = true, isDrawing = false, spot: Pair = [0, 0.1], pen: number | null = null, lastPen = -Infinity, resting: PointerEvent | null = null;
   let pressed: PointerEvent | null = null, passing: number | null = null, passedAt = -Infinity;
-  let isSpaceHeld = false, isCoasting = false, lastWheel = -Infinity;
+  let isSpaceHeld = false, ebb: Ebb | null = null, lastWheel = -Infinity, gestured: number | null = null;
   const touching = new Map<number, Touching>();
   let mostTouching = 0, touchedAt = 0;
 
@@ -157,30 +159,54 @@ export function bindChalkInput(canvas: HTMLCanvasElement, cursor: HTMLElement, c
   canvas.addEventListener('contextmenu', event => event.preventDefault(), { signal });
   canvas.addEventListener('touchstart', event => event.preventDefault(), { signal, passive: false });
 
-  canvas.addEventListener('wheel', event => {
+  const isHandDown = () => pointers.size > 0 || isDrawing;
+  function isFresh({ lowest, last, risen }: Ebb, moved: Pair) {
+    const size = Math.hypot(...moved), isTurned = moved[0] * last[0] + moved[1] * last[1] < 0;
+    const isRising = size > lowest * freshGrowth + freshLeast && size >= Math.hypot(...last);
+    ebb = { lowest: Math.min(lowest, size), last: moved, risen: isRising ? risen + 1 : 0 };
+    return isTurned || ebb.risen > 1;
+  }
+  function isTail(moved: Pair, sinceWheel: number) {
+    if (isHandDown()) { ebb = { lowest: Math.hypot(...moved), last: moved, risen: 0 }; return true; }
+    if (ebb && (sinceWheel >= coastGap || isFresh(ebb, moved))) ebb = null;
+    return !!ebb;
+  }
+  function turnWheel(event: WheelEvent) {
     event.preventDefault();
-    const sinceWheel = event.timeStamp - lastWheel;
-    lastWheel = event.timeStamp;
-    isCoasting = pointers.size > 0 || isDrawing || (isCoasting && sinceWheel < coastGap);
-    if (!isEnabled || isCoasting) return;
+    const sinceWheel = event.timeStamp - lastWheel, isZooming = event.ctrlKey || event.metaKey;
     const step = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 320 : 1, half = Math.max(1, canvas.clientHeight / 2);
-    if (event.ctrlKey || event.metaKey) chalk.view.zoomAt(glassAt(event.clientX, event.clientY), Math.min(biggestNotch, Math.max(1 / biggestNotch, Math.exp(event.deltaY * step * 0.012))));
+    lastWheel = event.timeStamp;
+    if (isZooming && !isHandDown()) ebb = null;
+    else if (isTail([event.deltaX * step, event.deltaY * step], sinceWheel)) return;
+    if (!isEnabled) return;
+    if (isZooming) chalk.view.zoomAt(glassAt(event.clientX, event.clientY), Math.min(biggestNotch, Math.max(1 / biggestNotch, Math.exp(event.deltaY * step * 0.012))));
     else chalk.view.slide((event.shiftKey ? event.deltaX || event.deltaY : event.deltaX) * step / half, event.shiftKey ? 0 : -event.deltaY * step * wheelReach / half);
-  }, { signal, passive: false });
+  }
+  for (const surface of [over, canvas]) surface.addEventListener('wheel', turnWheel, { signal, passive: false });
+
+  function pinchPage(event: Event) {
+    event.preventDefault();
+    const { type, scale, clientX, clientY } = event as Pinch, before = gestured;
+    gestured = type === 'gestureend' || !isEnabled || isHandDown() || touching.size ? null : scale;
+    if (type !== 'gesturechange' || !before || !gestured) return;
+    chalk.view.zoomAt(clientX === undefined || clientY === undefined ? [0, 0] : glassAt(clientX, clientY), before / gestured);
+  }
+  for (const name of ['gesturestart', 'gesturechange', 'gestureend']) window.addEventListener(name, pinchPage, { signal, passive: false });
+  function zoomByKey(way: 1 | -1, isRepeat: boolean) { if (!isHandDown()) chalk.view.zoomAt([0, 0], (isRepeat ? heldNotch : keyNotch) ** way); }
 
   window.addEventListener('keydown', event => {
     if (!isEnabled || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target !== canvas && event.target !== document.body && (event.key === ' ' || event.key === 'Enter')) return;
-    const tool = '123456'.indexOf(event.key);
+    const place = '123456789'.indexOf(event.key);
     if (steers[event.key]) held.add(event.key);
     else if (event.key === ' ' && cursor.hidden) { event.preventDefault(); if (!isSpaceHeld && !pointers.size) canvas.style.cursor = cursors.pull; isSpaceHeld = true; return; }
     else if (event.key === ' ') lower();
     else if (event.key === 'PageDown') chalk.view.rollBy(-1);
     else if (event.key === 'PageUp') chalk.view.rollBy(1);
-    else if (event.key === '+' || event.key === '=') chalk.view.zoomAt([0, 0], 1 / 1.2);
-    else if (event.key === '-') chalk.view.zoomAt([0, 0], 1.2);
-    else if (tool >= 0 && event.key.length === 1) chalk.pick(tool);
-    else if (event.key === 'e') chalk.swapEraser();
+    else if (event.key === '+' || event.key === '=') zoomByKey(-1, event.repeat);
+    else if (event.key === '-') zoomByKey(1, event.repeat);
+    else if (place >= 0 && event.key.length === 1) chalk.pickInFront(place);
+    else if (event.key === 'e' || event.key === '0') chalk.swapEraser();
     else return;
     event.preventDefault();
     if (!steers[event.key] && event.key !== ' ') return;

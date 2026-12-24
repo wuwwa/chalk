@@ -8,11 +8,12 @@ export const slate = { width: 2.45, height: 1.77, thick: 0.06, border: 0.1, prin
 const across = [2.55, -2.55, 5.2, -5.2, 7.85, -7.85, 10.5, -10.5], above = 7.95, below = -5.15;
 const spots: readonly Pair[] = [...across.map((x): Pair => [x, above]), ...across.filter(x => x < 7).map((x): Pair => [x, below])];
 export const slotCount = spots.length;
+export const slotsInOrder = (count: number) => spots.map((_, slot) => slot).slice(0, count).sort((a, b) => spots[b][1] - spots[a][1] || spots[a][0] - spots[b][0]);
 export interface Region { low: Pair; high: Pair }
 export interface SlatePose { slot: number; place: Place; grow: number; turn: Turn; cover: number }
 
 const face: Pair = [slate.width - slate.border * 2, slate.height - slate.border * 2];
-const mostLines = 5.4, flightTime = 0.95, meltTime = 0.35, formTime = 0.24;
+const pageMargin = 0.1, mostLines = 5.4, flightTime = 0.95, meltTime = 0.35, formTime = 0.24;
 const depth = layout.wallDepth + slate.thick;
 
 function restOf(slot: number): SlatePose {
@@ -23,6 +24,11 @@ function restOf(slot: number): SlatePose {
 export function inRoom({ low, high }: Region, roll: number): Region {
   const middle = (low[1] + high[1]) / 2, shift = nearestTurn(middle, roll + 1) - middle - roll;
   return { low: [low[0], low[1] + shift], high: [high[0], high[1] + shift] };
+}
+
+export function regionAround(low: Pair, high: Pair): Region {
+  const tall = high[1] - low[1] + pageMargin * 2, wide = tall * face[0] / face[1], x = (low[0] + high[0]) / 2, y = (low[1] + high[1]) / 2;
+  return { low: [x - wide / 2, y - tall / 2], high: [x + wide / 2, y + tall / 2] };
 }
 
 export function regionOf(strokes: readonly Stroke[]): Region {
@@ -38,8 +44,9 @@ const blendTurn = ([, , z, w]: Turn, share: number): Turn => around([0, 0, 1], 2
 class Flight {
   private melted: number | null = null;
   private clock: number;
+  isHeld = false;
   constructor(private readonly slot: number, private readonly region: Region, readonly isGoingUp: boolean, isCalm: boolean) { this.clock = isCalm ? flightTime : isGoingUp ? -formTime : 0; }
-  update(dt: number) { this.clock += dt; if (this.melted !== null) this.melted += dt; }
+  update(dt: number) { this.clock = this.isHeld ? Math.min(0, this.clock + dt) : this.clock + dt; if (this.melted !== null) this.melted += dt; }
   melt() { this.melted ??= 0; }
   get isGone() { return this.melted !== null && this.melted >= meltTime; }
   get isForming() { return this.clock < 0; }
@@ -54,12 +61,17 @@ class Flight {
 
 export class SlateWall {
   isCalm = false;
+  pace = 1;
+  private spare: number | null = null;
   private readonly hung = new Set<number>();
   private readonly flights = new Map<number, Flight>();
 
   hang(slot: number) { this.hung.add(slot); }
+  leaveRoom(slot: number) { this.spare = slot; }
   takeAway(slot: number) { this.hung.delete(slot); this.flights.delete(slot); }
   rise(slot: number, region: Region) { this.hung.add(slot); this.flights.set(slot, new Flight(slot, region, true, this.isCalm)); }
+  form(slot: number, region: Region) { this.rise(slot, region); this.flights.get(slot)!.isHeld = !this.isCalm; }
+  letGo(slot: number) { const flight = this.flights.get(slot); if (flight) flight.isHeld = false; }
   fall(slot: number, region: Region) { this.flights.set(slot, new Flight(slot, region, false, this.isCalm)); }
   melt(slot: number) { this.flights.get(slot)?.melt(); }
   isUp(slot: number) { return this.hung.has(slot); }
@@ -67,10 +79,10 @@ export class SlateWall {
   isFlying(slot: number) { const flight = this.flights.get(slot); return !!flight && !flight.isOver; }
 
   update(dt: number) {
-    for (const [slot, flight] of this.flights) { flight.update(dt); if (flight.isOver && flight.isGoingUp) this.flights.delete(slot); else if (flight.isGone) this.takeAway(slot); }
+    for (const [slot, flight] of this.flights) { flight.update(dt * this.pace); if (flight.isOver && flight.isGoingUp) this.flights.delete(slot); else if (flight.isGone) this.takeAway(slot); }
   }
 
-  get reach() { return [...this.hung].reduce((reach, slot) => Math.max(reach, Math.abs(spots[slot][0])), 0) + slate.width / 2 + 0.5; }
+  get reach() { return [...this.hung, ...this.spare === null ? [] : [this.spare]].reduce((reach, slot) => Math.max(reach, Math.abs(spots[slot][0])), 0) + slate.width / 2 + 0.5; }
 
   get poses() { return [...this.hung].map(slot => this.flights.get(slot)?.pose ?? restOf(slot)); }
 

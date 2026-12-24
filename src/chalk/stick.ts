@@ -1,4 +1,6 @@
-import { chalks, clamp, layout, smooth, toward, type ChalkMake, type Pair, type Place } from './layout';
+import { clamp, layout, smooth, toward, type Pair, type Place } from './layout';
+import type { ChalkMake } from './makes';
+import type { Spot } from './tray';
 import { add, after, around, between, blend, swung, times, unit, type Turn } from './vectors';
 
 export interface Pose { tip: Place; axis: Place }
@@ -6,7 +8,8 @@ type Course = 'resting' | 'striking' | 'drawing' | 'carried' | 'waiting' | 'homi
 
 const swingPull = 0.022, mostSwing = 0.46, swingSpring = 150, swingDamp = 17, armSweep = 0.27;
 const strikeTime = 0.033, pickedUpClock = 0.55, homeTime = 0.42, shortest = 0.24, wearPerUnit = 0.0032;
-const yaws = [0.05, -0.09, 0.12, -0.04, 0.015], depths = [0.03, -0.02, -0.06, 0.05, 0];
+
+export const restingAt = ({ x, length, yaw, depth }: Spot, { radius }: ChalkMake): Pose => ({ tip: [x - length / 2, layout.ledgeTop + radius, layout.restDepth + depth], axis: unit([1, 0, yaw]) });
 
 function moved(from: Pose, to: Pose, t: number, lift = 0): Pose {
   const tip = blend(from.tip, to.tip, t);
@@ -17,10 +20,8 @@ function moved(from: Pose, to: Pose, t: number, lift = 0): Pose {
 export const followRate = (following: number) => 9 + 34 * smooth(0, 0.35, following);
 
 export class ChalkStick {
-  readonly make: ChalkMake;
   length: number;
   course: Course = 'resting';
-  home = 0;
   ready: Place | null = null;
   following = 0;
   pose: Pose;
@@ -32,25 +33,26 @@ export class ChalkStick {
   private swingSpeed: Pair = [0, 0];
   private lastReady: Place | null = null;
 
-  constructor(readonly index: number) {
-    this.make = chalks[index];
-    this.length = this.make.length;
+  constructor(readonly tool: number, readonly make: ChalkMake, public spot: Spot) {
+    this.length = spot.length;
     this.pose = this.from = this.rest;
   }
 
-  private get rest(): Pose {
-    const { make, index } = this;
-    return { tip: [this.home + make.start, layout.ledgeTop + make.radius, layout.restDepth + depths[index]], axis: unit([1, 0, yaws[index]]) };
-  }
+  private get rest() { return restingAt(this.spot, this.make); }
   get butt() { return add(this.pose.tip, times(this.pose.axis, this.length)); }
   get isFree() { return this.course === 'resting' || this.course === 'waiting' || this.course === 'homing'; }
   get isStub() { return this.length < 0.27; }
 
-  laidAt(home: number, look: () => void) {
-    const { pose, home: before } = this;
-    this.home = home; this.pose = this.rest;
+  comeFrom(spot: Spot) {
+    this.spot = spot; this.length = spot.length;
+    this.pose = this.rest; this.set('resting');
+  }
+
+  laidDown(look: () => void) {
+    const { pose } = this;
+    this.pose = this.rest;
     look();
-    this.home = before; this.pose = pose;
+    this.pose = pose;
   }
 
   private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }
@@ -119,6 +121,7 @@ export class ChalkStick {
         this.pose = moved(this.from, this.rest, smooth(0, 1, t), 0.45);
         if (t < 1) return false;
         if (this.isStub) this.length = this.make.length;
+        this.spot.length = this.length;
         this.set('resting');
         return true;
       }
@@ -131,7 +134,7 @@ const tumble = unit([0.3, 0.5, 1]);
 export class ChalkPiece {
   turn: Turn;
   hasLanded = false;
-  constructor(readonly index: number, readonly length: number, public place: Place, axis: Place, private speed: Place, private spin: number) {
+  constructor(readonly make: ChalkMake, readonly length: number, public place: Place, axis: Place, private speed: Place, private spin: number) {
     this.turn = between([0, 0, 1], axis);
   }
   get isGone() { return this.place[1] < layout.floorHeight; }

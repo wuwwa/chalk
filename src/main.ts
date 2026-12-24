@@ -1,6 +1,8 @@
-import { openClassroom, type Classroom } from './classroom';
+import { openClassroom, type Classroom, type Hung } from './classroom';
+import { crossingInto, lookOf } from './crossing';
+import { shelfOf } from './drawings';
 import type { Stroke } from './chalk/strokes';
-import { layOutForColouring } from './chalk/layout';
+import { nameOf } from './chalk/makes';
 import { pages } from './chalk/pages';
 import { hasLetter, keepAnswer, linkTo, openLetter } from './letter';
 import { Notice } from './notice';
@@ -32,21 +34,22 @@ function hasNotStarted(error: unknown) {
   showTrouble(canvas.getContext('webgl2') ? 'Chalk stopped' : 'Needs WebGL 2');
 }
 
-const page = pages.find(({ name }) => location.hash === `#${name}`) ?? null;
+const page = pages.find(({ name }) => location.hash === `#${name}`) ?? null, crossing = page && crossingInto(page.name), nav = document.querySelector('nav')!, wall = part<HTMLButtonElement>('wall');
+const titled = (name: string) => name[0].toUpperCase() + name.slice(1);
 
 function lastPage() { try { return pages.find(({ name }) => name === localStorage.getItem(pageKey)) ?? pages[0]; } catch { return pages[0]; } }
 
 function linkPages() {
   const color = part<HTMLAnchorElement>('color');
   color.href = `#${lastPage().name}`; color.hidden = hasLetter() || !!page;
+  wall.hidden = hasLetter(); nav.classList.toggle('is-page', !!page);
   if (!page) return;
   const next = part<HTMLAnchorElement>('next');
   next.href = `#${pages[(pages.indexOf(page) + 1) % pages.length].name}`;
   next.hidden = part('mine').hidden = false;
-  part('keep').hidden = part('share').hidden = true;
+  part('keep').hidden = part('share').hidden = true; part('notes').ariaLabel = 'Drawings';
   canvas.ariaLabel = `Blackboard, ${page.name}`;
-  useShelf(`chalk ${page.name}`);
-  layOutForColouring(); toolNames[4] = 'Green';
+  useShelf(shelfOf(page));
   try { localStorage.setItem(pageKey, page.name); } catch { return; }
 }
 
@@ -75,17 +78,16 @@ async function copyPicture(classroom: Classroom) {
   catch { notice.say('Could not copy the picture'); }
 }
 
-const toolNames = ['White', 'Yellow', 'Red', 'Blue', 'Smooth white', 'Eraser'];
 function tell(words: string) {
   const said = part('said');
   said.textContent = '';
   requestAnimationFrame(() => { said.textContent = words; });
 }
 
-function listNotes(classroom: Classroom, slots: readonly number[]) {
-  part('notes').replaceChildren(...slots.map((slot, index) => {
+function listNotes(classroom: Classroom, hung: readonly Hung[]) {
+  part('notes').replaceChildren(...hung.map(({ slot, name }) => {
     const button = document.createElement('button');
-    button.type = 'button'; button.textContent = `Note ${index + 1}`;
+    button.type = 'button'; button.textContent = titled(name);
     button.addEventListener('focus', () => { if (button.matches(':focus-visible')) classroom.lookAtWall(); });
     button.addEventListener('click', () => { classroom.open(slot); canvas.focus({ preventScroll: true }); });
     return button;
@@ -190,11 +192,11 @@ async function open() {
   const letter = await receivedLetter(), isSoundOn = remembered(), speaker = new Speaker(isSoundOn);
   if (letter) part('wipe').hidden = part('keep').hidden = true;
   const classroom = openClassroom({
-    canvas, cursor: part('cursor'), buttons: document.querySelector('nav')!, speaker, isOwn: !letter, page, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onAmended: () => { if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
+    canvas, cursor: part('cursor'), buttons: nav, speaker, isOwn: !letter, page, crossing, onTrouble: hasStopped, onDraw: () => { notice.close(); if (letter) answered(); }, onAmended: () => { if (letter) answered(); }, onFull: () => notice.say(keepNotices.full), onUnsaved: () => notice.say('Not saving'),
     onUndoable: isUndoable => { part<HTMLButtonElement>('undo').disabled = !isUndoable; },
     onFingersTapped: fingers => { if (fingers === 2) undo(classroom); else if (fingers === 3) redo(); },
-    onChoose: tool => tell(toolNames[tool]), onNotes: slots => listNotes(classroom, slots),
-    onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); },
+    onChoose: tool => tell(nameOf(tool)), onNotes: hung => listNotes(classroom, hung), onNext: name => { part<HTMLAnchorElement>('next').href = `#${name}`; }, onFar: isFar => { wall.textContent = isFar ? 'Board' : 'Room'; },
+    onOpen: () => { canvas.classList.add('is-open'); if (letter) offerToPlay(classroom, letter); if (page && crossing) { tell(titled(page.name)); putAwayLook(); } },
   });
   let saving = 0;
   function answered() {
@@ -203,8 +205,8 @@ async function open() {
   bindSound(speaker, isSoundOn);
   part('share').addEventListener('click', () => void share(classroom.strokes.length ? classroom.strokes : letter ?? []));
   part('save').addEventListener('click', () => void savePicture(classroom));
-  document.querySelector('nav')!.addEventListener('click', event => { if (event.detail) canvas.focus({ preventScroll: true }); });
-  bindUndo(classroom);
+  nav.addEventListener('click', event => { if (event.detail) canvas.focus({ preventScroll: true }); });
+  bindUndo(classroom); bindWall(classroom); bindNext(classroom);
   function redo() { void classroom.redo().then(isRedone => { if (isRedone) tell('Redone'); }); }
   const shortcuts: Readonly<Record<string, () => void>> = {
     z: () => undo(classroom), 'shift z': redo, y: redo,
@@ -221,8 +223,35 @@ async function open() {
   part('keep').addEventListener('click', () => void keep(classroom));
 }
 
+function bindWall(classroom: Classroom) {
+  wall.addEventListener('click', () => { if (classroom.isFar) classroom.comeBack(); else classroom.lookAtWall(); });
+}
+
+function bindNext(classroom: Classroom) {
+  part<HTMLAnchorElement>('next').addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void classroom.goTo((event.currentTarget as HTMLAnchorElement).hash.slice(1));
+  });
+}
+
+function showLook() {
+  if (!crossing) return Promise.resolve();
+  const { look, sharpened } = lookOf(crossing);
+  look.id = 'look'; look.className = 'still'; look.ariaHidden = 'true';
+  canvas.classList.add('is-arriving'); canvas.before(look);
+  return sharpened.catch(() => {});
+}
+
+function putAwayLook() {
+  const look = document.getElementById('look');
+  canvas.addEventListener('transitionend', () => look?.remove(), { once: true });
+  setTimeout(() => look?.remove(), 600);
+}
+
 trouble.querySelector('button')!.addEventListener('click', () => location.reload());
 window.addEventListener('hashchange', () => location.reload());
 linkPages();
-open().catch(hasNotStarted);
+nav.hidden = false;
+showLook().then(open).catch(hasNotStarted);
 keepForOffline();

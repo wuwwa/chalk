@@ -1,16 +1,18 @@
 import type { ChalkBoard } from './board';
 import { grainLimit, moteCount, puffLimit, type Airborne } from './dust';
-import type { ChalkEraser } from './eraser';
+import type { SeenEraser } from './eraser';
 import { brush, dropSheet, makeSheet, Program, wholeSheet, type Sheet } from './gl';
 import { Lamp } from './lamps';
-import { chalks, layout, wrapped, type Pair, type Place } from './layout';
+import { layout, wrapped, type Pair, type Place } from './layout';
+import type { ChalkMake } from './makes';
 import { furniture, lamp, lampShape } from './room-props';
 import { roomBakes, roomBrushes } from './room-shaders';
-import { sceneBrushes } from './scene-shaders';
+import { mostHeld, sceneBrushes } from './scene-shaders';
 import { chalkStick, panel, roundedBox, type Shape } from './shape';
 import { shadowBrush, slate, slateBrush, SlateWall } from './slates';
-import type { ChalkPiece, ChalkStick } from './stick';
-import { between, cross, dot, minus, still, unit, type Turn } from './vectors';
+import type { ChalkPiece, Pose as StickPose } from './stick';
+import { add, between, cross, dot, minus, still, times, unit, type Turn } from './vectors';
+import { mostErasers, mostSticks } from './tray';
 import type { ChalkView } from './view';
 
 const solidVertex = `#version 300 es
@@ -54,7 +56,7 @@ const solids = { ...roomBrushes, board: sceneBrushes.board, ledge: sceneBrushes.
 type Solid = keyof typeof solids;
 interface Mesh { form: WebGLVertexArrayObject; count: number; buffers: WebGLBuffer[] }
 interface Pose { origin?: Place; turn?: Turn; grow?: Place }
-const white = [1, 1, 1, 1], blur = 0.022, floats = 9, quadCorners: Pair[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+const nowhere = [0, 0, 0, 0], white = [1, 1, 1, 1], blur = 0.022, floats = 9, quadCorners: Pair[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 
 class Quads {
   readonly data: Float32Array;
@@ -91,7 +93,8 @@ class Quads {
   }
 }
 
-export interface Scene { sticks: ChalkStick[]; eraser: ChalkEraser; piece: ChalkPiece | null; dust: Airborne; view: ChalkView; time: number; dt: number }
+export interface SeenStick { make: ChalkMake; pose: StickPose; length: number }
+export interface Scene { held: SeenStick[]; lying: SeenStick[]; eraser: SeenEraser | null; spareErasers: SeenEraser[]; piece: ChalkPiece | null; dust: Airborne; view: ChalkView; time: number; dt: number }
 
 export class ChalkStage {
   readonly lamps = lamp.pivots.map(pivot => new Lamp(pivot));
@@ -107,7 +110,9 @@ export class ChalkStage {
   private readonly prints: WebGLTexture;
   private readonly meshes: Record<'panel' | 'ledge' | 'furniture' | 'lamp' | 'floor' | 'felt' | 'block', Mesh>;
   private readonly walls: Mesh[];
-  private readonly stickMeshes: Mesh[];
+  private readonly stickMeshes = new Map<ChalkMake, Mesh>();
+  private readonly lyingEnds = new Float32Array(mostSticks * 8);
+  private readonly lyingFelts = new Float32Array(mostErasers * 4);
   private readonly grains: Quads;
   private readonly puffs: Quads;
   private readonly planks: Sheet;
@@ -119,7 +124,7 @@ export class ChalkStage {
   private kick: Pair = [0, 0];
   private kickSpeed: Pair = [0, 0];
 
-  constructor(private readonly gl: WebGL2RenderingContext, private readonly board: ChalkBoard, isRoomy: boolean) {
+  constructor(private readonly gl: WebGL2RenderingContext, private readonly board: ChalkBoard, makes: readonly ChalkMake[], isRoomy: boolean) {
     const solid = (name: Solid) => new Program(gl, solidVertex, solids[name]);
     this.programs = Object.fromEntries((Object.keys(solids) as Solid[]).map(name => [name, solid(name)])) as Record<Solid, Program>;
     this.air = { grain: new Program(gl, airVertex, sceneBrushes.grain), puff: new Program(gl, airVertex, sceneBrushes.puff) };
@@ -152,7 +157,7 @@ export class ChalkStage {
       panel([[-side, low, 60], [-side, low, back], [-side, high, back], [-side, high, 60]]),
       panel([[side, low, back], [side, low, 60], [side, high, 60], [side, high, back]]),
     ].map(shape => this.mesh(shape));
-    this.stickMeshes = chalks.map((make, index) => this.mesh(chalkStick(make, index + 3)));
+    makes.forEach((make, index) => this.stickMeshes.set(make, this.mesh(chalkStick(make, index + 3))));
     this.grains = new Quads(gl, grainLimit + moteCount);
     this.puffs = new Quads(gl, puffLimit);
     const fine = isRoomy ? 1 : 2;
@@ -231,7 +236,7 @@ export class ChalkStage {
     this.settleKick(Math.min(scene.dt, 1 / 60));
     this.slates.update(scene.dt);
     this.lamps.forEach(each => each.update(Math.min(scene.dt, 1 / 30)));
-    this.gather(scene.dust, scene.time);
+    this.gather(scene.dust, scene.time); this.setDown(scene);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
     if (this.puffs.mesh.count) this.drawMist(scene, film);
     gl.bindFramebuffer(gl.FRAMEBUFFER, film.frame); gl.viewport(0, 0, this.width, this.height);
@@ -256,7 +261,7 @@ export class ChalkStage {
     this.dropFilm();
     this.everyProgram.forEach(program => program.dispose());
     [this.planks, this.shadows].forEach(sheet => dropSheet(gl, sheet));
-    for (const { form, buffers } of [...Object.values(this.meshes), ...this.walls, ...this.stickMeshes, ...Object.values(this.slateMeshes), this.grains.mesh, this.puffs.mesh]) {
+    for (const { form, buffers } of [...Object.values(this.meshes), ...this.walls, ...this.stickMeshes.values(), ...Object.values(this.slateMeshes), this.grains.mesh, this.puffs.mesh]) {
       gl.deleteVertexArray(form); buffers.forEach(buffer => gl.deleteBuffer(buffer));
     }
     gl.deleteTexture(this.prints);
@@ -293,12 +298,18 @@ export class ChalkStage {
     }
   }
 
-  private light(program: Program, { view, dust, time, eraser, sticks }: Scene) {
+  private endsOf({ pose: { tip, axis }, make, length }: SeenStick) { return [...tip, make.radius, ...add(tip, times(axis, length)), 1]; }
+  private setDown({ lying, spareErasers }: Scene) {
+    lying.forEach((stick, index) => this.lyingEnds.set(this.endsOf(stick), index * 8));
+    spareErasers.forEach(({ shadow }, index) => this.lyingFelts.set(shadow.place, index * 4));
+  }
+
+  private light(program: Program, { view, dust, time, eraser, held, lying, spareErasers }: Scene) {
     const shake: Place = [this.kick[0] * view.scale, this.kick[1] * view.scale, 0], eye = view.eye.map((part, axis) => part + shake[axis]) as Place;
-    const { shadow } = eraser;
     return program.use().sixteen('lens', this.lens(view.slope)).sixteen('sight', this.sight(eye, view.target.map((part, axis) => part + shake[axis]) as Place))
-      .three('eyePlace', eye).four('day', [time, view.height, dust.settled, view.openness]).four('feltPlace', shadow.place).four('feltHalves', shadow.halves)
-      .four('stickEnds', sticks.flatMap(stick => [...stick.pose.tip, stick.make.radius, ...stick.butt, 1]));
+      .three('eyePlace', eye).four('day', [time, view.height, dust.settled, view.openness]).four('feltPlace', eraser?.shadow.place ?? nowhere).four('feltHalves', eraser?.shadow.halves ?? nowhere)
+      .four('stickEnds', Array.from({ length: mostHeld }, (_, index) => held[index] ? this.endsOf(held[index]) : [...nowhere, ...nowhere]).flat())
+      .four('lyingEnds', this.lyingEnds).four('lyingFelts', this.lyingFelts).four('lyingHalves', spareErasers[0]?.shadow.halves ?? nowhere).two('lyingCount', lying.length, spareErasers.length);
   }
 
   private lens(slope: number) {
@@ -320,18 +331,17 @@ export class ChalkStage {
   private drawTools(scene: Scene) {
     const { ledge, eraser, stick } = this.programs, { meshes } = this, { ledgeTop, ledgeHeight, ledgeDepth } = layout;
     const sticks = this.light(stick, scene);
-    scene.sticks.forEach(({ pose, length, make }, index) => {
-      sticks.one('silk', make.silk);
-      this.draw(sticks, this.stickMeshes[index], { origin: pose.tip, turn: between([0, 0, 1], pose.axis), grow: [1, 1, length / make.length] }, [...make.colour, 1]);
-    });
+    const drawStick = (make: ChalkMake, origin: Place, turn: Turn, length: number) => this.draw(sticks.one('silk', make.silk), this.stickMeshes.get(make)!, { origin, turn, grow: [1, 1, length / make.length] }, [...make.colour, 1]);
+    for (const { pose, length, make } of [...scene.held, ...scene.lying]) drawStick(make, pose.tip, between([0, 0, 1], pose.axis), length);
     if (scene.piece) {
-      const { index, place, turn, length } = scene.piece;
-      sticks.one('silk', chalks[index].silk);
-      this.draw(sticks, this.stickMeshes[index], { origin: place, turn, grow: [1, 1, length / chalks[index].length] }, [...chalks[index].colour, 1]);
+      const { make, place, turn, length } = scene.piece;
+      drawStick(make, place, turn, length);
     }
-    const { centre, orientation: turn, load } = scene.eraser, wipes = this.light(eraser, scene).one('load', load);
-    this.drawEraser(wipes, meshes.felt, centre, turn, 0.11, 1);
-    this.drawEraser(wipes, meshes.block, centre, turn, 0.30, 0);
+    const wipes = this.light(eraser, scene);
+    for (const { centre, orientation: turn, load } of [...scene.eraser ? [scene.eraser] : [], ...scene.spareErasers]) {
+      this.drawEraser(wipes.one('load', load), meshes.felt, centre, turn, 0.11, 1);
+      this.drawEraser(wipes, meshes.block, centre, turn, 0.30, 0);
+    }
     this.draw(this.light(ledge, scene), meshes.ledge, { origin: [0, ledgeTop - ledgeHeight / 2, ledgeDepth / 2] });
   }
 

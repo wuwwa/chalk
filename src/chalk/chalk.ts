@@ -1,31 +1,33 @@
 import type { ChalkBoard } from './board';
 import { ChalkDust } from './dust';
-import { ChalkEraser } from './eraser';
+import { ChalkEraser, spareEraser } from './eraser';
 import { ChalkForce } from './force';
-import { Chance, chalks, clamp, gap, layout, onBoard, shareWithin, toward, type Pair, type Place } from './layout';
+import { Chance, clamp, gap, layout, onBoard, shareWithin, type Pair, type Place } from './layout';
 import { ChalkLine, towards } from './line';
+import { eraserTool, makeOf, onTray, plainWhite, type ChalkMake } from './makes';
+import { mostHeld } from './scene-shaders';
 import type { ChalkStage } from './stage';
-import { ChalkPiece, ChalkStick } from './stick';
+import { ChalkPiece, ChalkStick, restingAt } from './stick';
 import { StrokeLog } from './strokes';
 import type { Dab } from './trace';
+import type { Spot, Tray } from './tray';
 import { add, times } from './vectors';
 import { ChalkView } from './view';
 import type { ChalkVoice } from './voice';
 
 export type Tool = number;
-interface Hand { tool: Tool; path: Pair[]; glass: Pair; line: ChalkLine | null; reached: Pair; isOverLedge: boolean; isLifted: boolean; borrowedFrom: Tool | null; sinceCrumb: number; drawn: number; startedAt: number; age: number; untraced: number; isGuided: boolean; isCutShort: boolean }
+interface Hand { tool: Tool; recorded: Tool; make: ChalkMake | null; path: Pair[]; begunAt: Pair; glass: Pair; line: ChalkLine | null; reached: Pair; isOverLedge: boolean; isLifted: boolean; borrowedFrom: Tool | null; sinceCrumb: number; drawn: number; startedAt: number; age: number; untraced: number; isGuided: boolean; isCutShort: boolean }
 interface Finger { glass: Pair; contact: number; pencil: number | null; isPrecise: boolean; isPulling?: boolean; isRubbing?: boolean }
 
-export const eraserTool: Tool = chalks.length;
-const boomAt = 0.9, takeBackTime = 0.16, takeBackReach = 0.5, restingReach = 0.08, restingTime = 1.5, homeSlack = 0.12, tapSlack = 0.05, edgeMargin = 0.05, edgeSlack = 0.15, borrowTime = 0.25, landingSteps = 5, ledgeReach = 2.05, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, hoverLift = 0.2, hoverRests = 3, wideFrom = 13, nearlyHome = 1.02, farFromHome = 1.15;
+const boomAt = 0.9, quietStrike = 0.3, takeBackTime = 0.16, takeBackReach = 0.5, restingReach = 0.08, restingTime = 1.5, tapSlack = 0.05, edgeMargin = 0.05, edgeSlack = 0.15, borrowTime = 0.25, landingSteps = 5, alongLedge = 0.05, jointRest = 0.12, readyClearance = 0.3, tapReach = 0.05, tapTime = 0.2, hoverLift = 0.2, hoverRests = 3, nearlyHome = 1.02, farFromHome = 1.15;
 const rollers = [layout.boardTop - layout.roller, layout.ledgeTop];
 
-interface Tools { sticks: ChalkStick[]; eraser: ChalkEraser; dust: ChalkDust; piece: ChalkPiece | null; chosen: Tool }
+interface Tools { sticks: ReadonlyMap<Tool, ChalkStick>; eraser: ChalkEraser; dust: ChalkDust; piece: ChalkPiece | null; chosen: Tool }
 
 export class Chalk {
   readonly view = new ChalkView();
   readonly log = new StrokeLog();
-  chosen: Tool = 0;
+  chosen: Tool = plainWhite;
   tempo = 1;
   firmness = 1;
   isViewHeld = false;
@@ -48,20 +50,20 @@ export class Chalk {
   private tapping: { slot: number; glass: Pair; passing: Finger | null } | null = null;
   private puttingBack: Pair | null = null;
   private away: Pair | null = null;
-  private lastChalk: Tool = 0;
+  private lastChalk: Tool = plainWhite;
   private turnedFrom: Tool | null = null;
   private stowed: Tools | null = null;
   private hovering: { glass: Pair; age: number; still: number } | null = null;
-  private sticks = chalks.map((_, index) => new ChalkStick(index));
-  private eraser = new ChalkEraser();
+  private readonly spots: Spot[];
+  private sticks: ReadonlyMap<Tool, ChalkStick>;
+  private eraser: ChalkEraser;
   private dust = new ChalkDust();
   private force = new ChalkForce();
   private hand: Hand | null = null;
   private readonly glasses = new Map<number, Pair>();
-  private readonly homes = [...chalks, null].map(() => 0);
-  private readonly homeSpeeds = [...chalks, null].map(() => 0);
   private readonly random = new Chance(90210);
   private isMoving = false;
+  private isTidy = false;
   private isCalm = false;
   private sinceLift = 10;
   private sinceBoom = 10;
@@ -72,10 +74,20 @@ export class Chalk {
   private daylight = 0;
   private rolled = { at: 0, far: 0, stillFor: 0, sinceJoint: 1 };
 
-  constructor(private readonly board: ChalkBoard, private readonly stage: ChalkStage, private readonly voice: ChalkVoice, private readonly onChoose: (tool: Tool) => void = () => {}) {
+  constructor(private readonly board: ChalkBoard, private readonly stage: ChalkStage, private readonly tray: Tray, private readonly voice: ChalkVoice, private readonly onChoose: (tool: Tool) => void = () => {}) {
+    this.spots = tray.spots.map(spot => ({ ...spot }));
+    this.sticks = this.newSticks(); this.eraser = this.newEraser();
     this.readyTools();
-    this.sticks[0].holdReady();
+    this.stickOf(plainWhite).holdReady();
   }
+  private spotFor(tool: Tool) { return this.spots.find(spot => spot.tool === tool)!; }
+  private newSticks() {
+    const tools = [...new Set(this.spots.map(({ tool }) => tool))].filter(tool => tool !== eraserTool);
+    return new Map(tools.map(tool => [tool, new ChalkStick(tool, makeOf(tool)!, this.spotFor(tool))]));
+  }
+  private newEraser() { return new ChalkEraser(this.spotFor(eraserTool)); }
+  private stickOf(tool: Tool) { return this.sticks.get(tool)!; }
+  private toolOf(tool: Tool) { return tool === eraserTool ? this.eraser : this.stickOf(tool); }
 
   framed(aspect: number) { if (aspect > 0) this.view.aspect = aspect; }
 
@@ -87,23 +99,22 @@ export class Chalk {
     this.force = new ChalkForce();
     if (this.stowed) Object.assign(this, this.stowed);
     this.stowed = null;
-    const tool = this.chosen === eraserTool ? this.eraser : this.sticks[this.chosen];
+    const tool = this.toolOf(this.chosen);
     if (!tool.isFree) tool.release();
     this.choose(held);
-    if (this.sticks[held].course !== 'waiting') this.sticks[held].release();
+    if (this.toolOf(held).course !== 'waiting') this.toolOf(held).release();
   }
   stowTools() {
     if (this.stowed) return;
     if (this.hand) this.finishWriting(this.hand);
     this.stowed = this.shown;
-    this.sticks = chalks.map((_, index) => new ChalkStick(index));
-    this.eraser = new ChalkEraser(); this.dust = new ChalkDust(); this.piece = null;
+    this.sticks = this.newSticks(); this.eraser = this.newEraser(); this.dust = new ChalkDust(); this.piece = null;
     this.dust.isCalm = this.isCalm;
   }
   private get shown(): Tools { const { sticks, eraser, dust, piece, chosen } = this; return this.stowed ?? { sticks, eraser, dust, piece, chosen }; }
   private moveStowed({ sticks, eraser, dust, piece }: Tools, dt: number) {
-    sticks.forEach((stick, index) => { stick.ready = this.sticks[index].ready; stick.home = this.homes[index]; stick.update(dt); });
-    eraser.ready = this.eraser.ready; eraser.home = this.homes[eraserTool]; eraser.update(dt);
+    sticks.forEach((stick, tool) => { stick.ready = this.stickOf(tool).ready; stick.update(dt); });
+    eraser.ready = this.eraser.ready; eraser.update(dt);
     dust.update(dt, this.time, this.view.centre[0]); piece?.update(dt);
   }
   hover(glass: Pair | null) {
@@ -122,7 +133,7 @@ export class Chalk {
   private discard(hand: Hand) {
     if (hand.isOverLedge || !this.board.takeBack()) return this.travel();
     this.log.drop();
-    (hand.tool === eraserTool ? this.eraser : this.sticks[hand.tool]).release();
+    this.toolOf(hand.tool).release();
     this.hand = null;
   }
   get isTravelling() { return this.isMoving; }
@@ -131,17 +142,21 @@ export class Chalk {
   choose(tool: Tool) {
     if (tool === this.chosen) return;
     if (this.hand) this.finishWriting(this.hand);
-    (this.chosen === eraserTool ? this.eraser : this.sticks[this.chosen]).putAway();
+    this.toolOf(this.chosen).putAway();
     this.lastChalk = this.heldChalk;
     this.chosen = tool;
     this.onChoose(tool);
   }
 
+  private comeFrom(spot: Spot) { const tool = this.toolOf(spot.tool); if (tool.course === 'resting') tool.comeFrom(spot); }
+
   swapEraser() { this.pick(this.chosen === eraserTool ? this.lastChalk : eraserTool); }
-  pick(tool: Tool) {
+  pickInFront(place: number) { const tool = this.tray.inFront[place]; if (tool !== undefined) this.pick(tool); }
+  pick(tool: Tool, spot?: Spot) {
     if (this.interrupted || tool === this.chosen || !this.isFree(tool)) return;
     this.choose(tool);
-    (tool === eraserTool ? this.eraser : this.sticks[tool]).release();
+    if (spot) this.comeFrom(spot);
+    this.toolOf(tool).release();
     this.voice.pickedUp();
   }
 
@@ -158,7 +173,7 @@ export class Chalk {
     this.begin(id, finger);
   }
   private bringHome(id: number, finger: Finger) {
-    if (!this.late.length) this.isLateFromAfar = this.view.scale > farFromHome;
+    if (!this.late.length) this.isLateFromAfar = this.view.homeScale > farFromHome;
     this.view.isHurried = true;
     this.beginLater(id, finger);
   }
@@ -182,9 +197,9 @@ export class Chalk {
     const { view } = this, place = view.spot(glass), slot = this.slotAt(glass);
     if (slot !== null) { this.tapping = { slot, glass, passing }; return this.travel(); }
     if (this.isOnLedge(glass)) {
-      const tool = this.toolAt(glass);
-      this.puttingBack = tool === eraserTool && this.chosen === eraserTool ? glass : null;
-      if (tool === null) this.travel(); else this.take(tool, place, glass);
+      const spot = this.spotAt(glass);
+      this.puttingBack = spot?.tool === eraserTool && this.chosen === eraserTool ? glass : null;
+      if (spot) this.take(spot, place, glass); else this.travel(true);
     } else if (this.isOffBoard(place)) {
       if (this.stage.nudgeLamp(view.eye, view.direction(glass))) this.voice.toolSettled();
       this.travel();
@@ -214,11 +229,15 @@ export class Chalk {
     const spot = this.view.spot(glass);
     if (this.away) return this.comeBack(this.away, spot, glass);
     if (!this.hand || this.hand.isLifted) return;
+    if (this.slidesAlong(this.hand, glass)) return this.travel(true);
     if (this.leavesBoard(this.hand, spot)) return this.goAway(this.hand, spot);
     this.hand.path.push(spot);
     this.hand.glass = glass;
   }
 
+  private slidesAlong({ isOverLedge, begunAt }: Hand, [x, y]: Pair) {
+    return isOverLedge && Math.abs(x - begunAt[0]) > alongLedge && Math.abs(x - begunAt[0]) > 1.4 * Math.abs(y - begunAt[1]);
+  }
   private leavesBoard({ tool, isOverLedge }: Hand, finger: Pair) {
     return tool !== eraserTool && !isOverLedge && shareWithin(this.view.centre, this.reachedBy(tool, finger), edgeMargin - edgeSlack * Math.min(1, this.view.scale)) < 1;
   }
@@ -266,7 +285,7 @@ export class Chalk {
     if (this.isCovered) return;
     if (this.isComingHome) {
       if (this.view.isTurning) return;
-      if (this.late.length && this.view.scale > nearlyHome) return this.goHome?.();
+      if (this.late.length && this.view.homeScale > nearlyHome) return this.goHome?.();
       this.isComingHome = this.view.isHurried = false;
       if (this.isLateTap && !this.cut) this.late = [];
     }
@@ -312,10 +331,10 @@ export class Chalk {
     this.view.stopGlide();
     this.board.roll = this.roll;
     const place = this.inRoom(spot);
-    this.choose(tool);
+    this.choose(onTray(tool));
     this.force.script = { press, isStill: false };
-    this.hand = { ...this.newHand(tool, place, [0, 0], false), reached: place, isGuided: true };
-    if (tool === eraserTool) this.eraser.land(this.firmness !== 1); else this.sticks[tool].strike();
+    this.hand = { ...this.newHand(onTray(tool), place, [0, 0], false), recorded: tool, make: makeOf(tool) ?? null, reached: place, isGuided: true };
+    if (tool === eraserTool) this.eraser.land(this.firmness !== 1); else this.stickOf(onTray(tool)).strike();
   }
   guided(places: readonly Pair[], press: number, isStill: boolean) {
     if (!this.hand?.isGuided) return;
@@ -336,11 +355,11 @@ export class Chalk {
     this.board.roll = this.roll;
     const used = this.hand?.tool ?? null;
     if (this.hand) this.play(this.hand, view.centre[0] !== fromX || view.centre[1] !== fromY, dt);
-    this.readyTools(dt); this.slideHomes(dt);
-    this.sticks.forEach((stick, index) => {
-      if (used === index || !stick.update(dt)) return;
+    this.readyTools(dt);
+    this.sticks.forEach((stick, tool) => {
+      if (used === tool || !stick.update(dt)) return;
       voice.putBack(true);
-      if (this.chosen === index) stick.release();
+      if (this.chosen === tool) stick.release();
     });
     if (used !== eraserTool && eraser.update(dt)) voice.putBack(false);
     dust.update(dt, this.time, view.centre[0]);
@@ -373,108 +392,104 @@ export class Chalk {
 
   show(dt: number, isTidy = false) {
     if (this.stowed && dt > 0) this.moveStowed(this.stowed, dt);
-    const { sticks, eraser, piece, dust } = this.shown, { view } = this;
+    const { sticks, eraser, piece, dust, chosen } = this.shown, { view, spots } = this;
     this.time += dt;
     if (!this.isCalm || this.daylight === 0) this.daylight = this.time;
-    this.stage.show({ sticks, eraser, piece, dust: isTidy ? dust.cleared() : dust, view, time: this.daylight, dt });
+    const isUp = (tool: { course: string }) => tool.course !== 'resting' && !this.isTidy;
+    const held = [...sticks.values()].filter(isUp).sort((a, b) => Number(b.tool === chosen) - Number(a.tool === chosen)).slice(0, mostHeld), empty = new Set([...held, ...isUp(eraser) ? [eraser] : []].map(({ spot }) => spot)), full = spots.filter(spot => !empty.has(spot));
+    const lying = full.flatMap(spot => { const make = makeOf(spot.tool); return make ? [{ make, pose: restingAt(spot, make), length: spot.length }] : []; });
+    this.stage.show({ held, lying, eraser: isUp(eraser) ? eraser : null, spareErasers: full.filter(({ tool }) => tool === eraserTool).map(spareEraser), piece, dust: isTidy ? dust.cleared() : dust, view, time: this.daylight, dt });
   }
 
-  showTidy() {
-    const edge = layout.boardWidth / 2 - ledgeReach, home = clamp(this.view.centre[0], -edge, edge);
-    const { sticks, eraser } = this.shown;
-    [...sticks, eraser].reduceRight<() => void>((look, tool) => () => tool.laidAt(home, look), () => this.show(0, true))();
-  }
+  showTidy() { this.isTidy = true; this.show(0, true); this.isTidy = false; }
 
   private play(hand: Hand, hasMoved: boolean, dt: number) {
     hand.age += dt; hand.untraced += dt;
     if (!hand.path.length && !hand.isLifted && !hand.isGuided && hasMoved) hand.path.push(this.view.spot(hand.glass));
     const [x, y] = hand.reached;
-    if (hand.tool === eraserTool) this.wipe(hand, dt); else this.draw(hand, this.sticks[hand.tool], dt);
-    const isLanding = hand.tool === eraserTool ? this.eraser.course === 'landing' : this.sticks[hand.tool].course === 'striking';
+    if (hand.tool === eraserTool) this.wipe(hand, dt); else this.draw(hand, this.stickOf(hand.tool), dt);
+    const isLanding = hand.tool === eraserTool ? this.eraser.course === 'landing' : this.stickOf(hand.tool).course === 'striking';
     if (!hand.isOverLedge && !isLanding && !this.isViewHeld) this.view.follow(hand.reached, [hand.reached[0] - x, hand.reached[1] - y], hand.startedAt, dt);
     if (hand.isLifted && !isLanding && !hand.path.length) this.finish();
   }
 
   private readyTools(dt = 0) {
     const { view } = this, lift = 0.55 * clamp(view.scale, 0.6, 3), [x, y] = view.spot([Math.min(view.aspect * 0.56, 0.5), -0.36], lift);
-    const above = (clearance: number, aside = 0): Place | null => view.height > wideFrom ? null : [x + aside, Math.max(y, layout.ledgeTop + clearance), lift];
+    const above = (clearance: number, aside = 0): Place | null => view.isFar ? null : [x + aside, Math.max(y, layout.ledgeTop + clearance), lift];
     this.sticks.forEach(stick => { stick.ready = above(readyClearance + stick.length * Math.max(0, -layout.heldAxis[1])); });
     this.eraser.ready = above(readyClearance + layout.eraserHalf[0], 0.1 * view.scale);
     this.followHover(dt);
   }
   private followHover(dt: number) {
-    const { hovering, chosen, view } = this, tool = chosen === eraserTool ? this.eraser : this.sticks[chosen];
+    const { hovering, chosen, view } = this, tool = this.toolOf(chosen);
     if (hovering) { hovering.still += dt; if (this.hand) hovering.glass = this.hand.glass; }
     const edge = view.height / 2 * view.aspect;
     this.sticks.forEach(stick => { stick.sweep = { middle: view.centre[0], edge }; });
-    const isFollowing = !!hovering && !this.isMoving && !this.isHoldingBack && !this.isVisiting && hovering.still < hoverRests && view.height <= wideFrom && (!!this.away || this.feelAt(hovering.glass) === 'write');
-    [...this.sticks, this.eraser].forEach(each => { if (each !== tool || !isFollowing) each.following = 0; });
+    const isFollowing = !!hovering && !this.isMoving && !this.isHoldingBack && !this.isVisiting && hovering.still < hoverRests && !view.isFar && (!!this.away || this.feelAt(hovering.glass) === 'write');
+    [...this.sticks.values(), this.eraser].forEach(each => { if (each !== tool || !isFollowing) each.following = 0; });
     if (!isFollowing) return;
     const lift = hoverLift * Math.min(1, view.scale);
     tool.following += dt; tool.ready = [...onBoard(view.spot(hovering.glass, lift), 0.05), lift];
   }
 
-  isOnLedge(glass: Pair) { return this.view.spot(glass)[1] < layout.ledgeTop || this.toolAt(glass) !== null; }
+  isOnLedge(glass: Pair) { return this.view.spot(glass)[1] < layout.ledgeTop || !!this.spotAt(glass); }
 
   feelAt(glass: Pair): 'press' | 'pull' | 'write' {
     if (this.slotAt(glass) !== null) return 'press';
-    if (this.isOnLedge(glass)) return this.toolAt(glass) === null ? 'pull' : 'press';
+    if (this.isOnLedge(glass)) return this.spotAt(glass) ? 'press' : 'pull';
     const place = this.view.spot(glass);
     return this.isOffBoard(place) ? 'pull' : 'write';
   }
   private slotAt(glass: Pair) { return this.stage.slates.slotAt(this.view.eye, this.view.direction(glass)); }
-  private toolAt(glass: Pair) {
+  private spotAt(glass: Pair) {
     const [x, y] = this.view.spot(glass, layout.restDepth);
     if (y < layout.ledgeTop - 0.3 * this.view.scale) return null;
-    const tool = this.near(x), above = y - layout.ledgeTop - 0.1 * this.view.scale;
-    return tool !== null && above < (tool === eraserTool ? layout.eraserThickness : chalks[tool].radius * 2) ? tool : null;
+    const spot = this.near(x), above = y - layout.ledgeTop - 0.1 * this.view.scale;
+    return spot && above < (makeOf(spot.tool)?.radius ?? layout.eraserThickness / 2) * 2 ? spot : null;
   }
   private isOffBoard([x, y]: Pair) {
     const room = 0.4 * this.view.scale;
     return Math.abs(x) > layout.boardWidth / 2 + room || y > layout.boardTop + room;
   }
 
-  private travel() {
-    const young = this.hand, stick = young && this.sticks[young.tool];
+  private travel(isReaching = false) {
+    const young = this.hand, stick = young && this.sticks.get(young.tool);
     if (young && stick && (stick.course === 'striking' || (young.age < takeBackTime && young.drawn < takeBackReach) || (young.age < restingTime && young.drawn < restingReach))) {
       if (stick.course !== 'striking') { this.board.takeBack(); this.log.drop(); }
       stick.release();
       this.hand = null;
     } else if (young) {
       this.finish();
-      if (young.isOverLedge && young.borrowedFrom !== null && young.age < borrowTime) this.pick(young.borrowedFrom);
+      if (young.isOverLedge && young.borrowedFrom !== null && (isReaching || young.age < borrowTime)) this.pick(young.borrowedFrom);
     }
-    this.isMoving = true; this.away = null;
-    this.view.hold([...this.glasses.values()]);
+    this.isMoving = true; this.away = null; this.puttingBack = null;
+    this.view.hold([...this.glasses.values()], isReaching);
   }
 
-  private isFree(tool: Tool) { return (tool === eraserTool ? this.eraser : this.sticks[tool]).isFree; }
-  private freeTool(): Tool | null { return this.isFree(this.chosen) ? this.chosen : this.sticks.find(stick => stick.isFree)?.index ?? null; }
+  private isFree(tool: Tool) { return this.toolOf(tool).isFree; }
+  private freeTool(): Tool | null { return this.isFree(this.chosen) ? this.chosen : [...this.sticks.values()].find(stick => stick.isFree)?.tool ?? null; }
 
-  private near(x: number): Tool | null {
-    const gaps = [
-      ...this.sticks.map(stick => Math.abs(x - this.homes[stick.index] - stick.make.start - stick.length / 2) - stick.length / 2),
-      Math.abs(x - this.homes[eraserTool] - layout.eraserRest[0]) - layout.eraserHalf[0],
-    ];
-    const best = gaps.indexOf(Math.min(...gaps));
-    return gaps[best] < 0.22 * Math.max(1, this.view.scale) && this.isFree(best) ? best : null;
+  private near(x: number): Spot | null {
+    const away = ({ x: middle, length }: Spot) => Math.abs(x - middle) - length / 2;
+    const best = this.spots.reduce((nearest, spot) => away(spot) < away(nearest) ? spot : nearest);
+    return away(best) < 0.22 * Math.max(1, this.view.scale) && this.isFree(best.tool) ? best : null;
   }
 
   private newHand(tool: Tool, finger: Pair, glass: Pair, isOverLedge: boolean): Hand {
-    return { tool, path: [finger], glass, line: null, reached: this.aim(tool, finger), isOverLedge, isLifted: false, borrowedFrom: null, sinceCrumb: 0, drawn: 0, startedAt: finger[0], age: 0, untraced: 0, isGuided: false, isCutShort: false };
+    return { tool, recorded: tool, make: makeOf(tool) ?? null, path: [finger], begunAt: glass, glass, line: null, reached: this.aim(tool, finger), isOverLedge, isLifted: false, borrowedFrom: null, sinceCrumb: 0, drawn: 0, startedAt: finger[0], age: 0, untraced: 0, isGuided: false, isCutShort: false };
   }
 
-  private take(tool: Tool, finger: Pair, glass: Pair) {
-    const before = this.chosen;
-    this.choose(tool);
+  private take(spot: Spot, finger: Pair, glass: Pair) {
+    const before = this.chosen, { tool } = spot;
+    this.choose(tool); this.comeFrom(spot);
     this.hand = { ...this.newHand(tool, finger, glass, true), borrowedFrom: before };
-    (tool === eraserTool ? this.eraser : this.sticks[tool]).carry();
+    this.toolOf(tool).carry();
     this.voice.pickedUp();
   }
 
   private start(tool: Tool, finger: Pair, glass: Pair) {
     this.hand = this.newHand(tool, finger, glass, false);
-    if (tool === eraserTool) this.eraser.land(); else this.sticks[tool].strike();
+    if (tool === eraserTool) this.eraser.land(); else this.stickOf(tool).strike();
   }
 
   private reachedBy(tool: Tool, [x, y]: Pair): Pair {
@@ -495,9 +510,10 @@ export class Chalk {
     if (!hand) return;
     this.hand = null; this.force.script = null;
     const isTap = hand.drawn < tapReach && hand.age < tapTime && !hand.isGuided && !hand.isOverLedge && !hand.isCutShort;
-    if (isTap && this.view.height > wideFrom) return this.comeCloser(hand);
+    if (isTap && this.view.isFar) return this.comeCloser(hand);
     const meant = isTap ? this.toolBelow(hand.glass) : null;
-    if (meant !== null) { this.unmake(hand); return this.pick(meant); }
+    if (meant) { this.unmake(hand); return this.pick(meant.tool, meant); }
+    if (hand.isOverLedge) this.view.glideHome();
     this.log.end();
     if (!hand.isGuided) this.wrote?.();
     if (hand.tool === eraserTool) {
@@ -506,10 +522,10 @@ export class Chalk {
       this.board.endStep(this.log.strokes.length);
       return;
     }
-    const stick = this.sticks[hand.tool];
-    if (hand.line) {
-      this.board.draw(hand.line.finish(), stick.make);
-      this.board.lifted(); this.view.wrote(hand.line.tip, hand.startedAt); this.voice.lifted(stick.make.silk);
+    const stick = this.stickOf(hand.tool), { make } = hand;
+    if (hand.line && make) {
+      this.board.draw(hand.line.finish(), make);
+      this.board.lifted(); this.view.wrote(hand.line.tip, hand.startedAt); this.voice.lifted(make.hush);
     }
     this.board.endStep(this.log.strokes.length);
     stick.release();
@@ -520,15 +536,15 @@ export class Chalk {
 
   private unmake({ tool }: Hand) {
     this.board.takeBack(); this.log.drop();
-    (tool === eraserTool ? this.eraser : this.sticks[tool]).release();
+    this.toolOf(tool).release();
   }
   private comeCloser(hand: Hand) {
     this.unmake(hand);
     this.view.comeTo(hand.reached);
   }
-  private toolBelow(glass: Pair): Tool | null {
-    const [x, y] = this.view.spot(glass, layout.restDepth), tool = y < layout.ledgeTop + layout.ledgeGrip ? this.near(x) : null;
-    return tool === this.chosen ? null : tool;
+  private toolBelow(glass: Pair): Spot | null {
+    const [x, y] = this.view.spot(glass, layout.restDepth), spot = y < layout.ledgeTop + layout.ledgeGrip ? this.near(x) : null;
+    return spot?.tool === this.chosen ? null : spot;
   }
 
   undo(): boolean {
@@ -543,21 +559,6 @@ export class Chalk {
     this.piece.update(dt);
     if (this.piece.hasLanded) this.voice.crumbLanded(1);
     if (this.piece.isGone) this.piece = null;
-  }
-
-  private slideHomes(dt: number) {
-    if (dt <= 0) return;
-    const { homes, homeSpeeds, view } = this, edge = layout.boardWidth / 2 - ledgeReach, goal = clamp(view.centre[0], -edge, edge);
-    homes.forEach((home, index) => {
-      const left = goal - home, side = left > 0 ? 1 : -1, pull = Math.abs(left) > homeSlack ? left - side * homeSlack : 0, was = homeSpeeds[index];
-      const place = index < eraserTool ? chalks[index].start + chalks[index].length / 2 : layout.eraserRest[0];
-      homeSpeeds[index] += (pull * (6.5 + side * place * 0.9) - was) * toward(11, dt);
-      if (Math.abs(homeSpeeds[index]) < 0.02) homeSpeeds[index] = 0;
-      if (was !== 0 && homeSpeeds[index] === 0 && view.height < 16) this.voice.toolSettled();
-      homes[index] += homeSpeeds[index] * dt;
-    });
-    this.sticks.forEach((stick, index) => { stick.home = homes[index]; });
-    this.eraser.home = homes[eraserTool];
   }
 
   private leavesLedge(hand: Hand) {
@@ -582,45 +583,46 @@ export class Chalk {
   }
 
   private land(hand: Hand, stick: ChalkStick, place: Pair) {
-    const { board, dust, stage, voice, random } = this, { make } = stick;
-    const power = this.force.land(place, this.sinceLift, this.view.scale), shed = power * (0.35 + 0.65 * make.grit), ground = board.coatAt(place);
+    const { board, dust, stage, voice, random } = this, { make } = hand;
+    if (!make) return;
+    const power = this.force.land(place, this.sinceLift, this.view.scale), shed = power * (make.kind === 'soft' || make.kind === 'thin' ? quietStrike : 0.35 + 0.65 * make.grit), ground = board.coatAt(place);
     hand.line = new ChalkLine(place, this.run, power, make);
     if (!hand.isGuided) board.beginStep();
-    this.log.begin(hand.tool, this.onLoop(place), power);
+    this.log.begin(hand.recorded, this.onLoop(place), power);
     board.strike(place, shed, make.colour, random.range(0, 50));
     board.draw([hand.line.opening], make);
     dust.strike(place, shed, make.colour);
     stage.knock(power);
-    voice.strike(power, make.silk, stick.length, place, ground);
+    voice.strike(power, make.hush, stick.length * make.ring, place, ground);
     if (power >= boomAt) this.boom(place, stick);
     hand.path.shift();
     hand.reached = place; hand.startedAt = place[0];
   }
 
   private boom(place: Pair, stick: ChalkStick) {
-    const { dust, stage, voice, random } = this, { colour, silk } = stick.make;
+    const { dust, stage, voice, random } = this, { colour, kind } = stick.make;
     if (this.sinceBoom <= 0.12) return;
     this.sinceBoom = 0;
     this.force.vented();
-    if (silk) { dust.bloom(place, colour); stage.knock(2.2); voice.bloomed(); return; }
+    if (kind === 'smooth' || kind === 'soft') { dust.bloom(place, colour); stage.knock(2.2); voice.bloomed(); return; }
     this.board.strike(place, 1.9, colour, random.range(0, 50));
     dust.boom(place, colour); stage.knock(2.6); voice.boomed();
     if (this.piece || stick.isStub) return;
     const whole = stick.length, lost = stick.snap(), { tip, axis } = stick.pose;
-    this.piece = new ChalkPiece(stick.index, lost, add(tip, times(axis, whole - lost)), axis,
+    this.piece = new ChalkPiece(stick.make, lost, add(tip, times(axis, whole - lost)), axis,
       [random.range(1.2, 2.6), random.range(2.4, 3.8), random.range(0.6, 1.4)], random.range(9, 15));
   }
 
-  private grind(line: ChalkLine, { make }: ChalkStick, dt: number) {
+  private grind(line: ChalkLine, make: ChalkMake, dt: number) {
     const { force: { press }, random } = this, loose = 0.012 * make.grit;
     this.board.draw([line.grind(press, [random.range(-1, 1) * loose, random.range(-1, 1) * loose])], make);
     this.dust.grind(line.tip, press, dt, 0.05 + 0.95 * make.grit, make.colour);
-    this.voice.ground(press, make.silk, dt);
+    this.voice.ground(press, make.hush, dt);
   }
 
   private trace(hand: Hand, stick: ChalkStick, dt: number) {
-    const { line } = hand, { force, board, voice, dust, view, random } = this, { make } = stick;
-    if (!line || dt <= 0) return;
+    const { line, make } = hand, { force, board, voice, dust, view, random } = this;
+    if (!line || !make || dt <= 0) return;
     const spent = hand.untraced;
     hand.untraced = 0;
     if (!hand.path.length) {
@@ -628,27 +630,27 @@ export class Chalk {
       force.update(0, 0, dt);
       this.log.move([], force.press, dt * this.tempo);
       if (rest) board.draw(line.follow(rest, 0, force.press, dt * this.tempo), make);
-      else if (force.isGrinding) this.grind(line, stick, dt);
+      else if (force.isGrinding) this.grind(line, make, dt);
       return;
     }
     const begun = line.tip, places = hand.path.map(place => this.aimed(hand, place));
     hand.path = [];
     const whole = places.reduce((sum, place, index) => sum + gap(index ? places[index - 1] : hand.reached, place), 0), pace = whole / spent / this.tempo / view.scale;
     force.update(pace, whole / view.scale, dt);
-    if (force.isGrinding) this.grind(line, stick, dt);
+    if (force.isGrinding) this.grind(line, make, dt);
     this.log.move(places.map(place => this.onLoop(place)), force.press, spent * this.tempo);
     const { press } = force, dabs: Dab[] = places.flatMap(place => line.follow(place, pace, press, spent * this.tempo / places.length));
     hand.sinceCrumb += line.takeTurns() * 0.8;
     if (line.takeSkips() > 0) voice.skipped();
     if (!dabs.length) return;
     const far = dabs.reduce((sum, dab) => sum + gap(dab.start, dab.end), 0);
-    voice.drew(dabs, (place: Pair) => board.coatAt(place), line.side, press, make.silk);
+    voice.drew(dabs, (place: Pair) => board.coatAt(place), line.side, press, make.hush);
     board.draw(dabs, make);
     dust.scrape(begun, line.tip, press, dt, 0.06 + 0.94 * make.grit, make.colour);
     hand.drawn += far; this.run += far;
     stick.wear(far * (0.4 + 2.4 * press * press));
     hand.sinceCrumb += far * (0.2 + 6 * press ** 3) * make.grit;
-    if (make.silk || hand.sinceCrumb <= this.crumbEvery) return;
+    if (make.kind === 'smooth' || hand.sinceCrumb <= this.crumbEvery) return;
     hand.sinceCrumb = 0; this.crumbEvery = random.range(4.5, 11);
     dust.crumble(line.tip, make.colour); voice.crumbled();
   }

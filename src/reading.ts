@@ -1,4 +1,5 @@
-import { eraserTool, type Chalk } from './chalk/chalk';
+import type { Chalk } from './chalk/chalk';
+import { eraserTool } from './chalk/makes';
 import { clamp, gap, layout, nearestTurn, type Pair } from './chalk/layout';
 import type { ChalkView } from './chalk/view';
 import { betweenLines, boundsOf, type Stroke, type Touch } from './chalk/strokes';

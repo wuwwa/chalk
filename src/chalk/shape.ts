@@ -1,4 +1,5 @@
-import type { ChalkMake, Pair, Place } from './layout';
+import type { Pair, Place } from './layout';
+import type { ChalkMake } from './makes';
 import { Lumps } from './layout';
 import { add, cross, minus, size, times, unit } from './vectors';
 

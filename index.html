@@ -17,20 +17,22 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="/src/site.css" />
+    <script type="module" blocking="render" src="/src/main.ts"></script>
   </head>
   <body>
     <main id="room">
       <canvas id="board" tabindex="0" role="application" aria-label="Blackboard" aria-describedby="keys"></canvas>
       <div id="cursor" hidden aria-hidden="true"></div>
     </main>
-    <p id="keys" class="unseen">Arrows move, Space draws, 1 to 6 change tool, plus and minus zoom.</p>
-    <nav aria-label="Board">
+    <p id="keys" hidden>Arrows move, Space draws, 1 to 9 change chalk, E is the eraser, plus and minus zoom.</p>
+    <nav aria-label="Board" hidden>
       <a id="mine" href="./" hidden>My board</a>
       <button id="undo" type="button" disabled>Undo</button>
       <button id="wipe" type="button">Wipe</button>
       <button id="keep" type="button">Keep</button>
       <button id="share" type="button">Share</button>
       <button id="save" type="button">Picture</button>
+      <button id="wall" type="button">Room</button>
       <a id="next" hidden>Next</a>
       <button id="again" type="button" hidden>Again</button>
       <a id="color">Color</a>
@@ -42,6 +44,5 @@
     <div id="notice" role="status"><span></span><button type="button" hidden>Undo</button></div>
     <div id="trouble" class="cover" role="alert" tabindex="-1" hidden><p></p><button type="button">Try again</button></div>
     <noscript><p class="cover">Needs JavaScript</p></noscript>
-    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

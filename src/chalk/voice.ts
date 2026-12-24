@@ -55,12 +55,12 @@ export class ChalkVoice {
     return true;
   }
 
-  strike(power: number, silk: number, length: number, place: Pair, ground: Ground) {
+  strike(power: number, silk: number, pitch: number, place: Pair, ground: Ground) {
     const hit = Math.min(1, varied(power, 0.16));
     this.haptic?.('contact', silk ? 0.25 + 0.75 * hit : hit);
     Object.assign(this.next, { across: place[0], up: place[1], coat: ground.coat, film: ground.film });
     this.speaker.send({ rub: { ...this.next, speed: 0, weight: 0 } });
-    this.say('landed', hit, length / usualLength, silk);
+    this.say('landed', hit, pitch / usualLength, silk);
     this.tooth.landed();
     this.sinceTap = this.stroke = this.straight = 0; this.heading = [0, 0]; this.stillFor = this.sinceTurn = 1;
     this.isOnChalk = ground.coat > 0.3; this.sinceCrossing = crossingEvery - 0.1;

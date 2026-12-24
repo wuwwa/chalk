@@ -1,11 +1,24 @@
 import { gap, layout, smooth, toward, type Four, type Pair, type Place } from './layout';
 import { followRate } from './stick';
-import { add, after, around, blend } from './vectors';
+import type { Spot } from './tray';
+import { add, after, around, blend, type Turn } from './vectors';
 
 type Course = 'resting' | 'landing' | 'wiping' | 'carried' | 'waiting' | 'homing';
 interface Pose { centre: Place; turn: number; stand: number; lean: number }
 
 const landTime = 0.05, homeTime = 0.46, usualTurn = 1.32, fullAfter = 15, tilt = 0.32, corner: Pair = [0.44, 0.85], cornerWithin = 0.5, wholeBeyond = 1.1;
+
+const restingAt = ({ x }: Spot): Pose => ({ centre: [x, layout.ledgeTop, layout.restDepth], turn: 0, stand: 0, lean: 0 });
+const orientationOf = ({ turn, stand, lean }: Pose) => after(around([0, 0, 1], turn), after(around([0, 1, 0], -tilt * lean), around([1, 0, 0], -Math.PI / 2 * (1 - stand))));
+function shadowOf({ stand, centre: [x, y, z], turn }: Pose): { place: Four; halves: Four } {
+  const [wide, tall] = layout.eraserHalf, thick = layout.eraserThickness, low = z - tall * (1 - stand), deep = tall * (1 - stand) + thick * stand;
+  return { place: [x, y + thick / 2 * (1 - stand), 0, turn], halves: [wide, thick / 2 * (1 - stand) + tall * stand, low, low + deep + tall * (1 - stand)] };
+}
+export interface SeenEraser { centre: Place; orientation: Turn; shadow: { place: Four; halves: Four }; load: number }
+export function spareEraser(spot: Spot): SeenEraser {
+  const pose = restingAt(spot);
+  return { centre: pose.centre, orientation: orientationOf(pose), shadow: shadowOf(pose), load: 0.5 };
+}
 
 function moved(a: Pose, b: Pose, t: number, lift = 0): Pose {
   const centre = blend(a.centre, b.centre, t);
@@ -15,12 +28,11 @@ function moved(a: Pose, b: Pose, t: number, lift = 0): Pose {
 
 export class ChalkEraser {
   course: Course = 'resting';
-  home = 0;
   ready: Place | null = null;
   following = 0;
   load = 0.5;
-  private pose = this.rest;
-  private from = this.pose;
+  private pose: Pose;
+  private from: Pose;
   private clock = 0;
   private heldTurn = usualTurn;
   private landed: Pair | null = null;
@@ -28,24 +40,23 @@ export class ChalkEraser {
   private side = 1;
   contact: Pair = [0, 0];
 
-  private get rest(): Pose { return { centre: add(layout.eraserRest, [this.home, 0, 0]), turn: 0, stand: 0, lean: 0 }; }
+  constructor(public spot: Spot) { this.pose = this.from = this.rest; }
+
+  private get rest() { return restingAt(this.spot); }
   private get onCorner() { return 1 - smooth(cornerWithin, wholeBeyond, this.reach); }
   get halves(): Pair { const [wide, tall] = layout.eraserHalf, { onCorner } = this; return [wide * (1 - (1 - corner[0]) * onCorner), tall * (1 - (1 - corner[1]) * onCorner)]; }
   get centre() { return this.pose.centre; }
   get turn() { return this.pose.turn; }
   get isFree() { return this.course === 'resting' || this.course === 'waiting' || this.course === 'homing'; }
-  get orientation() { return after(around([0, 0, 1], this.pose.turn), after(around([0, 1, 0], -tilt * this.pose.lean), around([1, 0, 0], -Math.PI / 2 * (1 - this.pose.stand)))); }
-  get shadow(): { place: Four; halves: Four } {
-    const { stand: s, centre: [x, y, z], turn } = this.pose, [wide, tall] = layout.eraserHalf, thick = layout.eraserThickness;
-    const low = z - tall * (1 - s), deep = tall * (1 - s) + thick * s;
-    return { place: [x, y + thick / 2 * (1 - s), 0, turn], halves: [wide, thick / 2 * (1 - s) + tall * s, low, low + deep + tall * (1 - s)] };
-  }
+  get orientation() { return orientationOf(this.pose); }
+  get shadow() { return shadowOf(this.pose); }
 
-  laidAt(home: number, look: () => void) {
-    const { pose, home: before } = this;
-    this.home = home; this.pose = this.rest;
+  comeFrom(spot: Spot) { this.spot = spot; this.pose = this.rest; this.set('resting'); }
+  laidDown(look: () => void) {
+    const { pose } = this;
+    this.pose = this.rest;
     look();
-    this.home = before; this.pose = pose;
+    this.pose = pose;
   }
 
   private set(course: Course) { this.course = course; this.from = this.pose; this.clock = 0; }

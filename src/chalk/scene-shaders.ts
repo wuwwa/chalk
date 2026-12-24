@@ -1,9 +1,14 @@
-import { chalks, layout } from './layout';
+import { layout } from './layout';
 import { brush, glsl } from './gl';
+import { mostErasers, mostSticks } from './tray';
+
+export const mostHeld = 4;
+const shadowTop = layout.ledgeTop + 0.62, shadowReach = 1.7;
 
 const scene = `
 uniform vec4 day, feltPlace, feltHalves;
-uniform vec4 stickEnds[${2 * chalks.length}];
+uniform vec4 stickEnds[${2 * mostHeld}], lyingEnds[${2 * mostSticks}], lyingFelts[${mostErasers}], lyingHalves;
+uniform vec2 lyingCount;
 uniform vec3 eyePlace;
 uniform float silk, felt, load, roll;
 uniform vec4 outlineBox;
@@ -76,9 +81,19 @@ float ck_blockShade(vec3 p, vec4 centre, vec4 halves) {
 vec3 ck_paint(vec2 p) {
     return vec3(0.112, 0.162, 0.082) * (0.86 + 0.20 * ck_noise(p * 1.3) + 0.08 * ck_noise(p * 38.0) + 0.05 * ck_noise(p * 90.0));
 }
+float ck_lying(vec3 p) {
+    float light = 1.0;
+    if (p.y > ${glsl(shadowTop)}) return light;
+    for (int i = 0; i < int(lyingCount.x); i++) {
+        float past = p.x - lyingEnds[2 * i].x;
+        if (past > -0.2 && past < ${glsl(shadowReach)}) light *= ck_stickShade(p, lyingEnds[2 * i], lyingEnds[2 * i + 1]);
+    }
+    for (int i = 0; i < int(lyingCount.y); i++) if (abs(p.x - lyingFelts[i].x) < ${glsl(shadowReach + 0.5)}) light *= ck_blockShade(p, lyingFelts[i], lyingHalves);
+    return light;
+}
 float ck_casters(vec3 p) {
-    float light = ck_blockShade(p, feltPlace, feltHalves);
-    for (int i = 0; i < ${chalks.length}; i++) light *= ck_stickShade(p, stickEnds[2 * i], stickEnds[2 * i + 1]);
+    float light = ck_lying(p) * ck_blockShade(p, feltPlace, feltHalves);
+    for (int i = 0; i < ${mostHeld}; i++) light *= ck_stickShade(p, stickEnds[2 * i], stickEnds[2 * i + 1]);
     return light;
 }
 vec2 ck_lens(vec3 eye, float open) { return eye.xy / max(-eye.z, 0.01) * 14.0 * open; }
@@ -191,6 +206,7 @@ float bare = max(smoothstep(0.075, 0.060, skin.y + 0.012 * ck_noise(around * 5.0
 float coat = silk * (1.0 - bare);
 chalk = mix(chalk, tint.rgb * (0.95 + 0.05 * pit) * (1.0 - 0.16 * bare * (1.0 - cap)), silk);
 float light = ck_sun(p, time) * ck_blockShade(p + n * 0.02, feltPlace, feltHalves);
+for (int i = 0; i < int(lyingCount.y); i++) if (abs(p.x - lyingFelts[i].x) < ${glsl(shadowReach + 0.5)}) light *= ck_blockShade(p + n * 0.02, lyingFelts[i], lyingHalves);
 float facing = dot(n, ck_toSun);
 float wrap = smoothstep(-0.30, 0.80, facing) * 1.06;
 vec3 bounce = vec3(0.13, 0.125, 0.075) * saturate(-n.z * 0.8 + 0.25) * light;

@@ -1,11 +1,13 @@
 import { boardPasses, type BoardPass } from './board-shaders';
 import { dropSheet, makeSheet, Program, wholeSheet, type Sheet } from './gl';
-import { chalks, dabLimit, gap, layout, smoothWhite, type ChalkMake, type Four, type Pair, type Place } from './layout';
+import { dabLimit, gap, layout, type Four, type Pair, type Place } from './layout';
+import { makeOf, plainWhite, smoothWhite, type ChalkMake } from './makes';
 import { History, poolSlots } from './history';
 import { lessonInk, lessonSweeps, wipedSweeps } from './lesson';
 import { dabsOf, type Page } from './pages';
 import { Trace, type Dab } from './trace';
 
+const boardChalk: Four = [...makeOf(plainWhite)!.colour, 1], layer = { soft: 0.55, thin: 0.3 };
 const scratchSide = 1024, longestWipe = 1.2, smearReach = 0.62, finest = { roomy: 200, small: 180 }, tileSide = 256, look = 5;
 const poolAcross = 8, poolSpot = (slot: number): Pair => [slot % poolAcross * tileSide, Math.floor(slot / poolAcross) * tileSide];
 const names = Object.keys(boardPasses) as BoardPass[];
@@ -14,6 +16,11 @@ interface Patch { x: number; y: number; width: number; height: number }
 interface Job { corner?: number; colour?: Four; tool?: Four; motion?: Four }
 const outlineMargin = 0.4;
 const none: Four = [0, 0, 0, 0];
+
+function layeredBy({ kind, mark }: ChalkMake, far: number) {
+  if (kind !== 'soft' && kind !== 'thin') return Math.min(0.6, far / layout.chalkRadius * 0.35);
+  return 1 - Math.exp(-layer[kind] * Math.min(1, far / (mark * 2)));
+}
 
 export class ChalkBoard {
   readonly live: Sheet;
@@ -67,12 +74,12 @@ export class ChalkBoard {
 
   layOut() {
     this.trace = new Trace(); this.history.clear();
-    const { width, height } = this.live, tiles = this.tiles({ x: 0, y: 0, width, height }), soil = this.tiles({ x: 0, y: 0, width, height: this.ground.height }), colour: Four = [...chalks[0].colour, 1];
+    const { width, height } = this.live, tiles = this.tiles({ x: 0, y: 0, width, height }), soil = this.tiles({ x: 0, y: 0, width, height: this.ground.height });
     this.opening = [
       ...this.hasGround ? [] : soil.map(tile => () => this.run('prepareGround', {}, tile, { target: this.ground, keepsOld: false })),
       ...this.page && !this.outline ? [() => this.drawOutline(this.page!)] : [],
       () => this.loadInk(),
-      ...tiles.map(tile => () => this.run('layLesson', { colour }, tile, { keepsOld: false })),
+      ...tiles.map(tile => () => this.run('layLesson', { colour: boardChalk }, tile, { keepsOld: false })),
       () => { this.hasGround = true; this.dropInk(); },
       ...[...lessonSweeps(), ...this.isWiped ? wipedSweeps() : []].map(sweep => () => {
         for (let index = 1; index < sweep.path.length; index++) this.wipeLoop(sweep.path[index - 1], sweep.path[index], sweep.facing, sweep.halves, sweep.bite);
@@ -126,8 +133,8 @@ export class ChalkBoard {
       }
       const far = part.reduce((sum, dab) => sum + gap(dab.start, dab.end), 0);
       this.paint('drawChalk', low, high, {
-        colour: [...make.colour, 1], motion: [make.silk, 0, 0, 0],
-        tool: [part.length, Math.min(0.6, far / layout.chalkRadius * 0.35), 0, 0],
+        colour: [...make.colour, 1], motion: [make.silk, make.kind === 'soft' ? 1 : 0, 0, 0],
+        tool: [part.length, layeredBy(make, far), 0, 0],
       }, part);
     }
   }
@@ -159,7 +166,7 @@ export class ChalkBoard {
 
   printFelt(place: Pair, facing: number, halves: Pair, amount: number) {
     const [x, y] = this.onLoop(place);
-    this.paint('printFelt', [x - 0.75, y - 0.75], [x + 0.75, y + 0.75], { corner: amount, colour: [...chalks[0].colour, 1], tool: [x, y, Math.cos(facing), Math.sin(facing)], motion: [0, 0, ...halves] });
+    this.paint('printFelt', [x - 0.75, y - 0.75], [x + 0.75, y + 0.75], { corner: amount, colour: boardChalk, tool: [x, y, Math.cos(facing), Math.sin(facing)], motion: [0, 0, ...halves] });
   }
 
   async readTile(tile: number): Promise<Uint8Array<ArrayBuffer>> {

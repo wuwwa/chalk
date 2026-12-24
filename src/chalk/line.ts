@@ -1,7 +1,8 @@
-import { gap, layout, smooth, toward, type ChalkMake, type Pair } from './layout';
+import { gap, layout, smooth, toward, type Pair } from './layout';
+import type { ChalkMake } from './makes';
 import type { Dab } from './trace';
 
-const longestDab = 0.07, mostDabs = 48, longestScrub = 2.4, retreat = 0.10, skipEvery = 0.33, glide = 52;
+const longestDab = 0.07, mostDabs = 48, longestScrub = 2.4, retreat = 0.10, skipEvery = 0.33, glide = 52, mostLag = 0.12;
 const [heldX, heldY] = layout.heldAxis, heldFlat = Math.hypot(heldX, heldY);
 export const awayFromHand: Pair = [-heldX / heldFlat, -heldY / heldFlat];
 export const towards = (a: Pair, b: Pair, t: number): Pair => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -34,9 +35,12 @@ export class ChalkLine {
     this.laidPress = press;
   }
 
-  private crush(press: number) { return smooth(0.55, 1, press) * this.make.grit; }
+  private crush(press: number) { return this.make.kind === 'plain' ? smooth(0.55, 1, press) * this.make.grit : 0; }
   private width(press: number, gritty: number) {
-    return this.make.radius * (this.make.silk > 0 ? 0.17 + 1.13 * press * press : gritty);
+    const { kind, mark } = this.make;
+    if (kind === 'soft') return mark * (0.94 + 0.12 * press);
+    if (kind === 'thin') return mark * (0.86 + 0.34 * press);
+    return mark * (kind === 'smooth' ? 0.17 + 1.13 * press * press : gritty);
   }
 
   shift(by: number) {
@@ -61,12 +65,15 @@ export class ChalkLine {
 
   follow(finger: Pair, pace: number, force: number, dt: number): Dab[] {
     this.goal = finger;
-    const isSilky = this.make.silk > 0, place = isSilky ? towards(this.control, finger, toward(glide, dt)) : finger;
+    const isSilky = this.make.silk > 0, place = isSilky ? towards(this.control, finger, this.glideBy(gap(this.control, finger), dt)) : finger;
     if (gap(place, this.control) <= 0.004) return [];
-    this.feelScrub(place); this.feelWay(place, pace, dt);
+    if (this.make.tilts) this.feelScrub(place);
+    this.feelWay(place, pace, dt);
     this.press += (force - this.press) * toward(isSilky ? 22 : 48, dt);
     return this.curve(towards(this.control, place, 0.5), place);
   }
+
+  private glideBy(far: number, dt: number) { return Math.max(toward(glide, dt), this.make.tilts || far <= mostLag ? 0 : 1 - mostLag / far); }
 
   takeTurns() { const { turns } = this; this.turns = 0; return turns; }
   takeSkips() { const { skips } = this; this.skips = 0; return skips; }
@@ -94,12 +101,19 @@ export class ChalkLine {
     this.lastFar = this.corner; this.lastLeg = leg; this.corner = this.farthest; this.farthest = place;
   }
 
+  private laidAt(press: number) {
+    const { kind } = this.make;
+    if (kind === 'soft') return 0.56 + 0.62 * press;
+    if (kind === 'thin') return 0.62 + 0.62 * press;
+    return (0.44 + 1.06 * press - 0.24 * press * press) * (1 - 0.46 * this.side);
+  }
+
   private feelWay(place: Pair, pace: number, dt: number) {
     const far = gap(place, this.control), way: Pair = [(place[0] - this.control[0]) / far, (place[1] - this.control[1]) / far];
     const bend = lean(way, this.heading), blend = Math.min(1, far * 5);
     this.heading = straightened([this.heading[0] + way[0] * blend, this.heading[1] + way[1] * blend], way);
     this.straight = bend > 0.94 ? this.straight + far : 0;
-    const wants = smooth(0.80, 0.93, lean(way, awayFromHand)) * smooth(0.3, 0.6, this.straight) * smooth(9, 14, pace) * (1 - this.side) * this.make.grit;
+    const wants = smooth(0.80, 0.93, lean(way, awayFromHand)) * smooth(0.3, 0.6, this.straight) * smooth(9, 14, pace) * (1 - this.side) * (this.make.kind === 'plain' ? 1 : 0);
     this.skipping += ((wants > 0.5 ? 1 : 0) - this.skipping) * toward(30, dt);
   }
 
@@ -119,10 +133,9 @@ export class ChalkLine {
       const next: Pair = [start[0] * a + bend[0] * b + end[0] * c, start[1] * a + bend[1] * b + end[1] * c];
       const press = begun + (aimed - begun) * t, far = gap(this.tip, next), hop = this.skipPress(far);
       const wobble = 1 + (0.07 * Math.sin(this.run * 2.3) + 0.04 * Math.sin(this.run * 7.1 + 1)) * make.grit;
-      const flat = (0.44 + 1.06 * press - 0.24 * press * press) * (1 - 0.46 * side);
       if (hop > 0) dabs.push({
-        start: this.tip, end: next, press: flat * wobble * hop, run: this.run,
-        width: this.width(press, 0.32 + 1.23 * press * press) + make.radius * (2.0 + 1.6 * press) * side, crush: this.crush(press) * (1 - side),
+        start: this.tip, end: next, press: this.laidAt(press) * wobble * hop, run: this.run,
+        width: this.width(press, 0.32 + 1.23 * press * press) + make.mark * (2.0 + 1.6 * press) * side, crush: this.crush(press) * (1 - side),
       });
       this.run += far; this.tip = next;
     }

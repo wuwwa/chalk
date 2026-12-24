@@ -2,22 +2,8 @@ export type Pair = [number, number];
 export type Place = [number, number, number];
 export type Four = [number, number, number, number];
 
-export interface ChalkMake { colour: Place; length: number; start: number; radius: number; silk: number; grit: number }
-
 const chalkRadius = 0.088;
-const gritty = (colour: Place, length: number, start: number): ChalkMake => ({ colour, length, start, radius: chalkRadius, silk: 0, grit: 1 });
-
 export const dabLimit = 48;
-export const smoothWhite: ChalkMake = { colour: [0.97, 0.955, 0.90], length: 0.84, start: -0.925, radius: 0.112, silk: 1, grit: 0 };
-const green = gritty([0.36, 0.62, 0.30], 0.56, -0.66);
-export const chalks: ChalkMake[] = [
-  gritty([0.88, 0.87, 0.83], 0.72, -0.055),
-  gritty([0.90, 0.70, 0.22], 0.48, 0.695),
-  gritty([0.86, 0.33, 0.30], 0.38, 1.205),
-  gritty([0.27, 0.52, 0.78], 0.35, 1.615),
-  smoothWhite,
-];
-export function layOutForColouring() { chalks[chalks.indexOf(smoothWhite)] = green; }
 
 const ledgeTop = -2.95, restDepth = 0.3;
 const along = (x: number, y: number, z: number): Place => {
@@ -33,7 +19,6 @@ export const layout = {
   chalkRadius, eraserHalf: [0.5, 0.21] as Pair, eraserThickness: 0.38,
   chalkReach: [-0.12, 0.36] as Pair, eraserReach: [0, 0.24] as Pair, ledgeGrip: 0.52,
   heldAxis: along(0.6, -0.56, 0.58), sideAxis: along(0.72, -0.66, 0.10),
-  eraserRest: [-1.455, ledgeTop, restDepth] as Place,
 };
 
 export const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));

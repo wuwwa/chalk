@@ -8,6 +8,7 @@ type NewPuff = Omit<Puff, 'age' | 'seed'>;
 export type Airborne = Pick<ChalkDust, 'grains' | 'puffs' | 'motes' | 'settled'>;
 
 export const grainLimit = 2600, puffLimit = 150, moteCount = 46;
+const mostGrains = 620, mostPuffs = 11, fastestFling = 14;
 const gravity = 8.5, heardSize = 0.013, heardEvery = 0.035, felted: Place = [0.86, 0.85, 0.8], full = 2 * Math.PI;
 const shaded = (tint: Place, by: number): Place => [tint[0] * by, tint[1] * by, tint[2] * by];
 
@@ -68,8 +69,8 @@ export class ChalkDust {
   scrape(start: Pair, end: Pair, press: number, dt: number, grit: number, tint: Place) {
     const { random } = this, wayX = end[0] - start[0], wayY = end[1] - start[1], far = Math.hypot(wayX, wayY), heavy = press * press;
     if (far <= 0 || dt <= 0) return;
-    const paceX = wayX / dt, paceY = wayY / dt;
-    for (this.owed += far * (12 + 330 * heavy) * grit; this.owed >= 1; this.owed--) {
+    const calm = Math.min(1, fastestFling * dt / far), paceX = wayX / dt * calm, paceY = wayY / dt * calm;
+    for (this.owed += Math.min(far * (12 + 330 * heavy), mostGrains * dt) * grit; this.owed >= 1; this.owed--) {
       const share = random.next(), flung = random.range(0, 0.16);
       this.grain({
         place: [start[0] + wayX * share + random.range(-0.07, 0.07), start[1] + wayY * share + random.range(-0.07, 0.05), random.range(0.01, 0.07)],
@@ -77,7 +78,7 @@ export class ChalkDust {
         size: random.range(0.0045, 0.0125) * (0.85 + 1.5 * heavy * random.next()), life: random.range(0.5, 1.5), drag: random.range(1.6, 4.5), tint: shaded(tint, random.range(0.8, 1.05)),
       });
     }
-    for (this.owedPuff += far * (0.4 + 7 * heavy) * grit; this.owedPuff >= 1; this.owedPuff--) {
+    for (this.owedPuff += Math.min(far * (0.4 + 7 * heavy), mostPuffs * dt) * grit; this.owedPuff >= 1; this.owedPuff--) {
       this.puff({ place: [...end, 0.08], speed: [paceX * 0.05 + random.range(-0.2, 0.2), paceY * 0.05 - random.range(0.1, 0.35), random.range(0.1, 0.35)], size: random.range(0.08, 0.16), growth: random.range(0.16, 0.34), life: random.range(0.9, 2), density: random.range(0.07, 0.16) * (0.7 + 1.5 * heavy), tint });
     }
   }

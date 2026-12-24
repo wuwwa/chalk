@@ -48,3 +48,13 @@ export async function change(name: StoreName, work: (store: IDBObjectStore) => v
   work(changing.objectStore(name));
   await new Promise<void>((resolve, reject) => { changing.oncomplete = () => resolve(); changing.onabort = changing.onerror = () => reject(changing.error); });
 }
+
+export async function glimpse(name: string, store: StoreName, key: string): Promise<unknown> {
+  const opening = indexedDB.open(name);
+  opening.onupgradeneeded = () => opening.transaction?.abort();
+  const other = await settled(opening).catch(() => null);
+  if (!other) return undefined;
+  other.onversionchange = () => other.close();
+  try { return other.objectStoreNames.contains(store) ? await settled(other.transaction(store, 'readonly').objectStore(store).get(key)) : undefined; }
+  finally { other.close(); }
+}
